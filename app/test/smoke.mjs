@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 
 import { createFileNetApp } from '../server/index.mjs';
 import { ClipboardStore } from '../server/clipboard.mjs';
+import { findUmiOcrExe } from '../server/start-umi.mjs';
 
 function makeTmpDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -154,6 +155,11 @@ describe('FileNet End-to-End Smoke Suite', () => {
     assert.equal(status.status, 200);
     assert.equal(status.json.authenticated, true);
     assert.ok(status.json.disk.totalBytes > 0);
+    assert.equal(typeof status.json.disk.label, 'string');
+    assert.ok(status.json.disk.label.length > 0);
+    assert.ok(status.json.disk.freeBytes >= 0);
+    assert.equal(typeof status.json.disk.freePercent, 'number');
+    assert.equal(status.json.disk.usedBytes + status.json.disk.freeBytes, status.json.disk.totalBytes);
   });
 
   it('enforces loopback 403 guard on admin endpoints for remote devices', async () => {
@@ -691,5 +697,264 @@ describe('FileNet End-to-End Smoke Suite', () => {
       body: { autoReadClipboard: 'yes' },
     });
     assert.equal(badRes.status, 400);
+  });
+
+  it('supports shared clipboard images (PNG upload, reject SVG/non-image, download, SSE, delete/clear cleanup)', async () => {
+    const login = await reqJson(baseUrl, '/api/auth/login', {
+      method: 'POST',
+      body: { password: 'new-strong-password' },
+    });
+    const cookie = extractCookiePair(login.setCookie);
+
+    // Reject SVG/HTML masquerading as image
+    const badRes = await fetch(
+      `${baseUrl}/api/clipboard/image?name=${encodeURIComponent('evil.svg')}&device=${encodeURIComponent('公司电脑')}`,
+      {
+        method: 'POST',
+        headers: { Cookie: cookie, 'Content-Type': 'application/octet-stream' },
+        body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
+      }
+    );
+    assert.equal(badRes.status, 400);
+
+    // Minimal valid 1x1 PNG buffer (68 bytes)
+    const pngBuf = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    // Subscribe to SSE
+    const sseRes = await fetch(`${baseUrl}/api/clipboard/stream`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(sseRes.status, 200);
+    const reader = sseRes.body.getReader();
+    const decoder = new TextDecoder();
+    let sseBuf = '';
+    const readUntil = async (needle) => {
+      const deadline = Date.now() + 3000;
+      while (!sseBuf.includes(needle) && Date.now() < deadline) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        sseBuf += decoder.decode(value, { stream: true });
+      }
+      return sseBuf;
+    };
+    await readUntil('event: init');
+
+    const upRes = await fetch(
+      `${baseUrl}/api/clipboard/image?name=${encodeURIComponent('shot.png')}&device=${encodeURIComponent('iPhone')}&caption=${encodeURIComponent('客厅截图')}`,
+      {
+        method: 'POST',
+        headers: { Cookie: cookie, 'Content-Type': 'application/octet-stream' },
+        body: pngBuf,
+      }
+    );
+    assert.equal(upRes.status, 201);
+    const upJson = await upRes.json();
+    assert.equal(upJson.item.kind, 'image');
+    assert.equal(upJson.item.mime, 'image/png');
+    assert.equal(upJson.item.text, '客厅截图');
+    const imgId = upJson.item.id;
+
+    // SSE broadcast included the image item
+    const gotUpdate = await readUntil(imgId);
+    assert.ok(gotUpdate.includes('"kind":"image"'));
+    await reader.cancel();
+
+    // Serve image inline & attachment
+    const getRes = await fetch(`${baseUrl}/api/clipboard/${encodeURIComponent(imgId)}/image`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(getRes.status, 200);
+    assert.equal(getRes.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await getRes.arrayBuffer()), pngBuf);
+
+    const dlRes = await fetch(`${baseUrl}/api/clipboard/${encodeURIComponent(imgId)}/image?download=1`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(dlRes.status, 200);
+    assert.ok((dlRes.headers.get('content-disposition') || '').includes('attachment'));
+
+    // Verify blob exists on disk, then verify DELETE removes blob
+    const found = app.clipboard.getImageById(imgId);
+    assert.ok(found && fs.existsSync(found.absPath));
+    const delRes = await reqJson(baseUrl, `/api/clipboard/${encodeURIComponent(imgId)}`, {
+      method: 'DELETE',
+      cookie,
+    });
+    assert.equal(delRes.status, 200);
+    assert.ok(!fs.existsSync(found.absPath));
+
+    // Verify clear removes remaining image blob
+    const up2 = await fetch(
+      `${baseUrl}/api/clipboard/image?name=${encodeURIComponent('shot2.png')}&device=${encodeURIComponent('公司电脑')}`,
+      { method: 'POST', headers: { Cookie: cookie }, body: pngBuf }
+    );
+    const imgId2 = (await up2.json()).item.id;
+    const found2 = app.clipboard.getImageById(imgId2);
+    assert.ok(found2 && fs.existsSync(found2.absPath));
+    await reqJson(baseUrl, '/api/clipboard/clear', { method: 'POST', cookie });
+    assert.ok(!fs.existsSync(found2.absPath));
+  });
+
+  it('supports Umi-OCR config, test endpoint, recognition, caching, and error handling', async () => {
+    simulateRemote = false;
+    let ocrHits = 0;
+    let mockMode = 'ok';
+    const mockOcr = http.createServer((req, res) => {
+      if (req.url === '/api/ocr/get_options' && req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ 'ocr.cls': true }));
+        return;
+      }
+      if (req.url === '/api/ocr' && req.method === 'POST') {
+        ocrHits += 1;
+        const chunks = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+          const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          assert.ok(typeof parsed.base64 === 'string' && parsed.base64.length > 0);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          if (mockMode === 'empty') {
+            res.end(JSON.stringify({ code: 101, data: 'No text found' }));
+          } else {
+            res.end(JSON.stringify({
+              code: 100,
+              data: [
+                { text: '第一行文字', box: [[10, 10], [110, 10], [110, 34], [10, 34]], score: 0.99 },
+                { text: 'Hello FileNet', box: [[10, 44], [150, 44], [150, 68], [10, 68]], score: 0.97 },
+              ],
+            }));
+          }
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end('not found');
+    });
+
+    await new Promise((resolve) => mockOcr.listen(0, '127.0.0.1', resolve));
+    const mockPort = mockOcr.address().port;
+    const mockUrl = `http://127.0.0.1:${mockPort}/api/ocr`;
+
+    try {
+      // Login cookie
+      const login = await reqJson(baseUrl, '/api/auth/login', {
+        method: 'POST',
+        body: { password: 'new-strong-password', remember: true },
+      });
+      assert.equal(login.status, 200);
+      const cookie = extractCookiePair(login.setCookie);
+
+      // Invalid OCR URL rejected
+      const badCfg = await reqJson(baseUrl, '/api/admin/config', {
+        method: 'PUT',
+        cookie,
+        body: { ocrApiUrl: 'ftp://127.0.0.1:1224/api/ocr' },
+      });
+      assert.equal(badCfg.status, 400);
+
+      // Save mock Umi-OCR URL & exe path
+      const fakeToolsDir = path.join(tmpAppDir, 'tools', 'Umi-OCR');
+      fs.mkdirSync(fakeToolsDir, { recursive: true });
+      const fakeExe = path.join(fakeToolsDir, 'Umi-OCR.exe');
+      fs.writeFileSync(fakeExe, '');
+      assert.equal(findUmiOcrExe({ appDir: tmpAppDir, ocrExePath: '' }), fakeExe);
+
+      const saveCfg = await reqJson(baseUrl, '/api/admin/config', {
+        method: 'PUT',
+        cookie,
+        body: { ocrApiUrl: mockUrl, ocrExePath: fakeExe },
+      });
+      assert.equal(saveCfg.status, 200);
+      assert.equal(saveCfg.json.config.ocrApiUrl, mockUrl);
+      assert.equal(saveCfg.json.config.ocrExePath, fakeExe);
+
+      // Test OCR connectivity on loopback
+      const testOk = await reqJson(baseUrl, '/api/admin/ocr-test', {
+        method: 'POST',
+        cookie,
+        body: { ocrApiUrl: mockUrl },
+      });
+      assert.equal(testOk.status, 200);
+      assert.equal(testOk.json.ok, true);
+
+      // Non-loopback blocked from admin ocr-test
+      simulateRemote = true;
+      const testRemote = await reqJson(baseUrl, '/api/admin/ocr-test', {
+        method: 'POST',
+        cookie,
+        body: { ocrApiUrl: mockUrl },
+      });
+      assert.equal(testRemote.status, 403);
+      simulateRemote = false;
+
+      // Upload valid PNG to clipboard
+      const pngBuf = Buffer.from(
+        '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8cfc000000301010018dd8db00000000049454e44ae426082',
+        'hex'
+      );
+      const up = await fetch(
+        `${baseUrl}/api/clipboard/image?name=${encodeURIComponent('ocr-test.png')}&device=${encodeURIComponent('iPhone')}`,
+        { method: 'POST', headers: { Cookie: cookie }, body: pngBuf }
+      );
+      assert.equal(up.status, 201);
+      const imgId = (await up.json()).item.id;
+
+      // Unauthenticated OCR rejected with 401
+      const noAuth = await reqJson(baseUrl, `/api/clipboard/${encodeURIComponent(imgId)}/ocr`, {
+        method: 'POST',
+      });
+      assert.equal(noAuth.status, 401);
+
+      // First OCR hits mock Umi-OCR
+      const ocr1 = await reqJson(baseUrl, `/api/clipboard/${encodeURIComponent(imgId)}/ocr`, {
+        method: 'POST',
+        cookie,
+      });
+      assert.equal(ocr1.status, 200);
+      assert.equal(ocr1.json.cached, false);
+      assert.equal(ocr1.json.engine, 'Umi-OCR');
+      assert.equal(ocr1.json.text, '第一行文字\nHello FileNet');
+      assert.equal(ocr1.json.lines, 2);
+      assert.equal(ocr1.json.blocks.length, 2);
+      assert.deepEqual(ocr1.json.blocks[0].box, [[10, 10], [110, 10], [110, 34], [10, 34]]);
+      assert.equal(ocrHits, 1);
+
+      // Second OCR returns cached result including blocks
+      const ocr2 = await reqJson(baseUrl, `/api/clipboard/${encodeURIComponent(imgId)}/ocr`, {
+        method: 'POST',
+        cookie,
+      });
+      assert.equal(ocr2.status, 200);
+      assert.equal(ocr2.json.cached, true);
+      assert.equal(ocr2.json.text, '第一行文字\nHello FileNet');
+      assert.equal(ocr2.json.blocks.length, 2);
+      assert.equal(ocrHits, 1);
+
+      // Force rerun hits mock Umi-OCR again (test empty code 101 handling)
+      mockMode = 'empty';
+      const ocr3 = await reqJson(baseUrl, `/api/clipboard/${encodeURIComponent(imgId)}/ocr`, {
+        method: 'POST',
+        cookie,
+        body: { force: true },
+      });
+      assert.equal(ocr3.status, 200);
+      assert.equal(ocr3.json.cached, false);
+      assert.equal(ocr3.json.text, '');
+      assert.equal(ocr3.json.lines, 0);
+      assert.equal(ocrHits, 2);
+
+      // Deleting image also drops OCR result -> 404
+      await reqJson(baseUrl, `/api/clipboard/${encodeURIComponent(imgId)}`, { method: 'DELETE', cookie });
+      const gone = await reqJson(baseUrl, `/api/clipboard/${encodeURIComponent(imgId)}/ocr`, {
+        method: 'POST',
+        cookie,
+      });
+      assert.equal(gone.status, 404);
+    } finally {
+      await new Promise((resolve) => mockOcr.close(resolve));
+    }
   });
 });

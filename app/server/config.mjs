@@ -8,6 +8,7 @@ export const DEFAULT_PORT = 3890;
 export const DEFAULT_BIND_MODE = 'tailscale-local';
 export const DEFAULT_CLIPBOARD_TTL_HOURS = 24;
 export const DEFAULT_CLIPBOARD_MAX_ITEMS = 50;
+export const DEFAULT_OCR_URL = 'http://127.0.0.1:1224/api/ocr';
 export const SESSION_COOKIE_NAME = 'filenet_session';
 export const REMEMBER_MAX_AGE_SEC = 30 * 24 * 3600; // 30 days
 export const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -52,6 +53,8 @@ export function createDefaultConfig(appDir) {
     clipboardMaxItems: DEFAULT_CLIPBOARD_MAX_ITEMS,
     autoReadClipboard: true,
     thumbnailsEnabled: true,
+    ocrApiUrl: DEFAULT_OCR_URL,
+    ocrExePath: '',
   };
 }
 
@@ -82,6 +85,10 @@ export function loadConfig(configPath, appDir) {
     clipboardMaxItems: Number.isFinite(maxItems) && maxItems >= 1 && maxItems <= 500 ? Math.round(maxItems) : defaults.clipboardMaxItems,
     autoReadClipboard: parsed.autoReadClipboard !== false,
     thumbnailsEnabled: parsed.thumbnailsEnabled !== false,
+    ocrApiUrl: typeof parsed.ocrApiUrl === 'string' && parsed.ocrApiUrl.trim()
+      ? parsed.ocrApiUrl.trim()
+      : DEFAULT_OCR_URL,
+    ocrExePath: typeof parsed.ocrExePath === 'string' ? parsed.ocrExePath.trim() : '',
     _exists: true,
   };
 }
@@ -100,6 +107,10 @@ export function saveConfig(configPath, cfg) {
     clipboardMaxItems: cfg.clipboardMaxItems,
     autoReadClipboard: cfg.autoReadClipboard !== false,
     thumbnailsEnabled: cfg.thumbnailsEnabled !== false,
+    ocrApiUrl: typeof cfg.ocrApiUrl === 'string' && cfg.ocrApiUrl.trim()
+      ? cfg.ocrApiUrl.trim()
+      : DEFAULT_OCR_URL,
+    ocrExePath: typeof cfg.ocrExePath === 'string' ? cfg.ocrExePath.trim() : '',
   };
   writeJsonAtomic(configPath, clean);
   return { ...clean, _exists: true };
@@ -262,20 +273,45 @@ export function validateAndEnsureStorageRoot(rawPath) {
 }
 
 /**
- * Reads disk usage for storageRoot using fs.statfsSync.
+ * Extracts a short, non-sensitive volume/drive label from storageRoot
+ * (e.g. "D盘" on Windows, "\\\\server\\share" for UNC, "/" on POSIX).
+ */
+export function getDiskLabel(storageRoot) {
+  try {
+    const resolved = path.resolve(storageRoot);
+    const root = path.parse(resolved).root;
+    const driveMatch = /^([A-Za-z]):[\\/]?$/.exec(root);
+    if (driveMatch) return `${driveMatch[1].toUpperCase()}盘`;
+    if (root.startsWith('\\\\')) return root.replace(/[\\/]+$/, '');
+    return root || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Reads disk usage for the volume containing storageRoot using fs.statfsSync.
+ * Only reports whole-disk capacity and remaining free space (never walks files).
  */
 export function getDiskUsage(storageRoot) {
+  const label = getDiskLabel(storageRoot);
   try {
-    const target = fs.existsSync(storageRoot) ? storageRoot : path.dirname(storageRoot);
+    let target = path.resolve(storageRoot);
+    while (!fs.existsSync(target)) {
+      const parent = path.dirname(target);
+      if (parent === target) break;
+      target = parent;
+    }
     const stat = fs.statfsSync(target);
     const bsize = Number(stat.bsize || 0);
     const totalBytes = Number(stat.blocks || 0) * bsize;
     const availBytes = Number(stat.bavail ?? stat.bfree ?? 0) * bsize;
     const usedBytes = Math.max(0, totalBytes - availBytes);
     const usedPercent = totalBytes > 0 ? Number(((usedBytes / totalBytes) * 100).toFixed(1)) : 0;
-    return { totalBytes, freeBytes: availBytes, usedBytes, usedPercent };
+    const freePercent = totalBytes > 0 ? Number(((availBytes / totalBytes) * 100).toFixed(1)) : 0;
+    return { label, totalBytes, freeBytes: availBytes, usedBytes, usedPercent, freePercent };
   } catch {
-    return { totalBytes: 0, freeBytes: 0, usedBytes: 0, usedPercent: 0 };
+    return { label, totalBytes: 0, freeBytes: 0, usedBytes: 0, usedPercent: 0, freePercent: 0 };
   }
 }
 

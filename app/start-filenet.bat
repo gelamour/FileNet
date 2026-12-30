@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title FileNet
+title FileNet (Hot Reload)
 chcp 65001 >nul
 
 pushd "%~dp0" >nul 2>&1
@@ -18,8 +18,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [FileNet] Starting server...
-node "server\index.mjs"
+echo [FileNet] Checking Umi-OCR auto-start...
+node "server\start-umi.mjs"
+
+echo [FileNet] Starting server with hot reload (watching server/)...
+node --watch --watch-path=server "server\index.mjs"
 set "EXIT_CODE=%ERRORLEVEL%"
 
 popd

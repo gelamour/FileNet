@@ -13,6 +13,10 @@ data/
 **/.filenet-tmp-*
 **/.filenet-probe-*
 
+# Optional local third-party tools (e.g. portable Umi-OCR)
+tools/
+app/tools/
+
 # Dependencies / logs / OS junk
 node_modules/
 *.log

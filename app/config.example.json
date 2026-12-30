@@ -7,5 +7,7 @@
   "clipboardTtlHours": 24,
   "clipboardMaxItems": 50,
   "autoReadClipboard": true,
-  "thumbnailsEnabled": true
+  "thumbnailsEnabled": true,
+  "ocrApiUrl": "http://127.0.0.1:1224/api/ocr",
+  "ocrExePath": ""
 }

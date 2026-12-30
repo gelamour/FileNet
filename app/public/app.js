@@ -36,7 +36,8 @@
     if (n < 1024) return `${n} B`;
     if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
     if (n < 1073741824) return `${(n / 1048576).toFixed(1)} MB`;
-    return `${(n / 1073741824).toFixed(1)} GB`;
+    if (n < 1099511627776) return `${(n / 1073741824).toFixed(1)} GB`;
+    return `${(n / 1099511627776).toFixed(2)} TB`;
   }
 
   function formatTime(ms) {
@@ -109,6 +110,10 @@
     return `/api/temp-files/${encodeURIComponent(id)}/thumb?${encodeQuery({ size })}`;
   }
 
+  function clipImageUrl(id, download = false) {
+    return `/api/clipboard/${encodeURIComponent(id)}/image?${encodeQuery({ download: download ? 1 : 0 })}`;
+  }
+
   function formatClockTime(ms) {
     if (!ms) return '';
     const d = new Date(ms);
@@ -139,6 +144,7 @@
     clipMaxItems: 50,
     autoReadClipboard: true,
     clipDraft: '',
+    clipPendingImage: null, // { file, name, size, previewUrl }
     deviceName: '',
     editingDevice: false,
     copiedClipId: null,
@@ -153,9 +159,13 @@
     // Overlays / Modals
     dragging: false,
     dragDepth: 0,
-    modal: null, // { type: 'new-folder'|'rename'|'move'|'delete'|'clear-clip'|'host-config', ... }
+    modal: null, // { type: 'new-folder'|'rename'|'move'|'delete'|'clear-clip'|'host-config'|'ocr', ... }
+    clipMenu: null, // { item, x, y }
     mobileSheetItem: null,
     lightbox: null, // { items: [...], index: 0, fallback: false }
+    ocrCache: Object.create(null), // { [clipId]: { text, lines, blocks, engine, cached, updatedAt } }
+    ocrLoadingIds: Object.create(null),
+    lbShowOcrBoxes: false,
     // Uploads
     uploads: [], // { id, file, name, size, extGroup, dir, status, progress, speedText, etaText, error, xhr }
     uploadDrawerOpen: false,
@@ -196,6 +206,10 @@
     state.isMobile = e.matches;
     state.mobileSheetItem = null;
     render();
+  });
+
+  window.addEventListener('resize', () => {
+    if (state.lightbox) layoutLightboxOcrOverlay();
   });
 
   /* ==========================================================================
@@ -420,6 +434,330 @@
       navigator.clipboard.writeText(text).then(onDone).catch(() => fallbackCopy(text, onDone));
     } else {
       fallbackCopy(text, onDone);
+    }
+  }
+
+  function blobToPngBlob(blob) {
+    if (blob.type === 'image/png') return Promise.resolve(blob);
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth || img.width;
+          canvas.height = img.naturalHeight || img.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          canvas.toBlob((out) => {
+            URL.revokeObjectURL(url);
+            if (out) resolve(out);
+            else reject(new Error('PNG 转换失败'));
+          }, 'image/png');
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('图片解码失败'));
+      };
+      img.src = url;
+    });
+  }
+
+  async function copyClipImage(clipItem) {
+    if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write || !window.isSecureContext) {
+      showToast('当前 HTTP 环境不支持直接复制图片，请点「下载」或长按保存', 'info');
+      return;
+    }
+    try {
+      const resp = await fetch(clipImageUrl(clipItem.id, false), { credentials: 'same-origin' });
+      if (!resp.ok) throw new Error('图片加载失败');
+      const rawBlob = await resp.blob();
+      const pngBlob = await blobToPngBlob(rawBlob);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+      state.copiedClipId = clipItem.id;
+      render();
+      showToast('已复制图片到剪贴板');
+      setTimeout(() => {
+        if (state.copiedClipId === clipItem.id) {
+          state.copiedClipId = null;
+          render();
+        }
+      }, 1600);
+    } catch {
+      showToast('当前浏览器拦截了图片复制，请点「下载」或右键/长按复制', 'info');
+    }
+  }
+
+  function clearPendingClipImage() {
+    if (state.clipPendingImage?.previewUrl) {
+      try { URL.revokeObjectURL(state.clipPendingImage.previewUrl); } catch {}
+    }
+    state.clipPendingImage = null;
+  }
+
+  function stageClipboardImage(file) {
+    if (!file) return;
+    const isAllowed = /^image\/(png|jpeg|gif|webp|bmp)$/i.test(file.type) || /\.(png|jpe?g|gif|webp|bmp)$/i.test(file.name || '');
+    if (!isAllowed) {
+      showToast('仅支持 PNG、JPG、GIF、WebP、BMP 图片', 'info');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      showToast('剪贴板图片大小不能超过 15 MB', 'info');
+      return;
+    }
+    clearPendingClipImage();
+    const previewUrl = URL.createObjectURL(file);
+    state.clipPendingImage = {
+      file,
+      name: file.name || `截图_${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.png`,
+      size: file.size || 0,
+      previewUrl,
+    };
+    state.tab = 'clipboard';
+    render();
+  }
+
+  async function uploadClipboardImageDirect(file, caption = '') {
+    const qs = encodeQuery({
+      name: file.name || '剪贴板图片.png',
+      device: state.deviceName,
+      caption: caption.trim(),
+    });
+    const resp = await fetch(`/api/clipboard/image?${qs}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || `图片发送失败 (${resp.status})`);
+    return data;
+  }
+
+  function openClipImageLightbox(clipId) {
+    const imgs = state.clips
+      .filter((x) => x.kind === 'image')
+      .map((x) => ({
+        id: x.id,
+        isClip: true,
+        mediaKind: 'image',
+        isHeic: false,
+        name: x.name || '剪贴板图片',
+        type: '图片',
+        size: x.size || 0,
+        createdAt: x.createdAt,
+      }));
+    const idx = imgs.findIndex((x) => x.id === clipId);
+    if (idx < 0) return;
+    state.lightbox = { items: imgs, index: idx, fallback: false, zoom: 1, panX: 0, panY: 0 };
+    render();
+    ensureLightboxOcr(clipId);
+  }
+
+  function layoutLightboxOcrOverlay() {
+    const lb = state.lightbox;
+    if (!lb || !lb.items.length) return;
+    const media = lb.items[lb.index];
+    if (!media || !media.isClip || lb.fallback) return;
+
+    const img = document.querySelector('img[data-lb-img="1"]');
+    const layer = document.querySelector('[data-lb-ocr-layer]');
+    if (!img || !layer) return;
+
+    const ocr = state.ocrCache[media.id];
+    const footEl = document.getElementById('lbFootText');
+    const toggleBtn = document.getElementById('lbOcrBoxBtn');
+    const loading = Boolean(state.ocrLoadingIds[media.id]);
+
+    if (footEl) {
+      if (loading && !ocr) {
+        footEl.textContent = '正在提取图片文字，稍后即可直接选中复制…';
+      } else if (ocr && Array.isArray(ocr.blocks) && ocr.blocks.length > 0) {
+        footEl.textContent = `可直接拖选图片上的文字复制（已识别 ${ocr.blocks.length} 处）${lb.items.length > 1 ? ' · 左右键切换' : ''}`;
+      } else {
+        footEl.textContent = `按 Esc 关闭${lb.items.length > 1 ? ' · 左右方向键切换上一项 / 下一项' : ''}`;
+      }
+    }
+    if (toggleBtn) {
+      const hasBlocks = Boolean(ocr && Array.isArray(ocr.blocks) && ocr.blocks.length > 0);
+      toggleBtn.style.display = hasBlocks ? '' : 'none';
+      toggleBtn.classList.toggle('active', Boolean(state.lbShowOcrBoxes));
+    }
+
+    layer.classList.toggle('show-boxes', Boolean(state.lbShowOcrBoxes));
+
+    if (!img.complete || !img.naturalWidth || !img.naturalHeight) return;
+    if (!ocr || !Array.isArray(ocr.blocks) || ocr.blocks.length === 0) {
+      layer.innerHTML = '';
+      return;
+    }
+
+    const renW = img.clientWidth;
+    const renH = img.clientHeight;
+    if (renW <= 0 || renH <= 0) return;
+
+    layer.style.width = `${renW}px`;
+    layer.style.height = `${renH}px`;
+    layer.style.left = `${img.offsetLeft}px`;
+    layer.style.top = `${img.offsetTop}px`;
+
+    // Skip rebuilding if user currently has text selected inside this layer
+    const sel = window.getSelection?.();
+    if (sel && !sel.isCollapsed && layer.contains(sel.anchorNode) && layer.dataset.renderedFor === `${media.id}:${renW}x${renH}`) {
+      return;
+    }
+
+    const sx = renW / img.naturalWidth;
+    const sy = renH / img.naturalHeight;
+    const frag = document.createDocumentFragment();
+    const pendingFits = [];
+
+    for (const block of ocr.blocks) {
+      if (!block || typeof block.text !== 'string' || !block.text || !Array.isArray(block.box) || block.box.length !== 4) {
+        continue;
+      }
+      const [p0, p1, , p3] = block.box;
+      const x0 = Number(p0[0]) * sx;
+      const y0 = Number(p0[1]) * sy;
+      const x1 = Number(p1[0]) * sx;
+      const y1 = Number(p1[1]) * sy;
+      const x3 = Number(p3[0]) * sx;
+      const y3 = Number(p3[1]) * sy;
+
+      const wPx = Math.hypot(x1 - x0, y1 - y0);
+      const hPx = Math.hypot(x3 - x0, y3 - y0);
+      if (wPx < 2 || hPx < 2) continue;
+
+      const angleRad = Math.atan2(y1 - y0, x1 - x0);
+      const boxEl = document.createElement('span');
+      boxEl.className = 'lb-ocr-block';
+      boxEl.style.left = `${x0.toFixed(1)}px`;
+      boxEl.style.top = `${y0.toFixed(1)}px`;
+      boxEl.style.width = `${wPx.toFixed(1)}px`;
+      boxEl.style.height = `${hPx.toFixed(1)}px`;
+      if (Math.abs(angleRad) > 0.035) {
+        boxEl.style.transform = `rotate(${angleRad.toFixed(4)}rad)`;
+      }
+
+      const textEl = document.createElement('span');
+      textEl.className = 'lb-ocr-text';
+      textEl.style.fontSize = `${Math.max(8, hPx * 0.88).toFixed(2)}px`;
+      textEl.textContent = block.text;
+
+      boxEl.appendChild(textEl);
+      frag.appendChild(boxEl);
+      pendingFits.push({ textEl, wPx });
+    }
+
+    layer.innerHTML = '';
+    layer.appendChild(frag);
+    layer.dataset.renderedFor = `${media.id}:${renW}x${renH}`;
+
+    for (const { textEl, wPx } of pendingFits) {
+      const rawW = textEl.offsetWidth;
+      if (rawW > 0 && wPx > 0) {
+        const ratio = wPx / rawW;
+        textEl.style.transform = `scaleX(${Math.max(0.25, Math.min(4, ratio)).toFixed(4)})`;
+      }
+    }
+  }
+
+  async function ensureLightboxOcr(clipId) {
+    if (!clipId) return;
+    if (state.ocrCache[clipId] && Array.isArray(state.ocrCache[clipId].blocks)) {
+      layoutLightboxOcrOverlay();
+      return;
+    }
+    if (state.ocrLoadingIds[clipId]) return;
+    state.ocrLoadingIds[clipId] = true;
+    layoutLightboxOcrOverlay();
+    try {
+      const data = await apiFetch(`/api/clipboard/${encodeURIComponent(clipId)}/ocr`, {
+        method: 'POST',
+        json: {},
+      });
+      state.ocrCache[clipId] = {
+        text: typeof data.text === 'string' ? data.text : '',
+        lines: Number(data.lines || 0),
+        blocks: Array.isArray(data.blocks) ? data.blocks : [],
+        engine: data.engine || 'Umi-OCR',
+        cached: Boolean(data.cached),
+        updatedAt: data.updatedAt || Date.now(),
+      };
+    } catch {
+      // Silent fallback inside lightbox so viewing photos is never blocked if Umi-OCR is offline
+    } finally {
+      delete state.ocrLoadingIds[clipId];
+      layoutLightboxOcrOverlay();
+    }
+  }
+
+  function triggerClipImageDownload(item) {
+    if (!item) return;
+    const a = document.createElement('a');
+    a.href = clipImageUrl(item.id, true);
+    a.download = item.name || 'image.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  function openClipImageMenu(item, x = 0, y = 0) {
+    if (!item || item.kind !== 'image') return;
+    try { navigator.vibrate?.(15); } catch {}
+    state.clipMenu = { item, x, y };
+    render();
+  }
+
+  async function runClipOcr(item, force = false) {
+    if (!item || !item.id) return;
+    state.clipMenu = null;
+    state.modal = {
+      type: 'ocr',
+      item,
+      loading: true,
+      text: '',
+      lines: 0,
+      cached: false,
+      engine: 'Umi-OCR',
+      error: '',
+    };
+    render();
+
+    try {
+      const data = await apiFetch(`/api/clipboard/${encodeURIComponent(item.id)}/ocr`, {
+        method: 'POST',
+        json: force ? { force: true } : {},
+      });
+      const cachedEntry = {
+        text: typeof data.text === 'string' ? data.text : '',
+        lines: Number(data.lines || 0),
+        blocks: Array.isArray(data.blocks) ? data.blocks : [],
+        engine: data.engine || 'Umi-OCR',
+        cached: Boolean(data.cached),
+        updatedAt: data.updatedAt || Date.now(),
+      };
+      state.ocrCache[item.id] = cachedEntry;
+      layoutLightboxOcrOverlay();
+
+      if (state.modal?.type !== 'ocr' || state.modal.item?.id !== item.id) return;
+      state.modal.loading = false;
+      state.modal.text = cachedEntry.text;
+      state.modal.lines = cachedEntry.lines;
+      state.modal.cached = cachedEntry.cached;
+      state.modal.engine = cachedEntry.engine;
+      state.modal.error = '';
+      render();
+    } catch (err) {
+      if (state.modal?.type !== 'ocr' || state.modal.item?.id !== item.id) return;
+      state.modal.loading = false;
+      state.modal.error = err.message || '识别失败，请稍后重试';
+      render();
     }
   }
 
@@ -698,12 +1036,31 @@
 
   function diskSummary() {
     const disk = state.status?.disk;
+    const label = disk?.label ? String(disk.label) : '';
+    const title = label ? `${label} · 磁盘空间` : '所在磁盘空间';
     if (!disk || !disk.totalBytes) {
-      return { pct: 0, text: '正在读取磁盘空间…' };
+      return {
+        title,
+        rightText: '—',
+        pct: 0,
+        barClass: '',
+        freeText: '正在读取磁盘空间…',
+        subText: '',
+      };
     }
+    const usedPct = Math.min(100, Math.max(0, Number(disk.usedPercent || 0)));
+    const freeBytes = Number(disk.freeBytes ?? Math.max(0, Number(disk.totalBytes) - Number(disk.usedBytes || 0)));
+    const freePct = disk.freePercent !== undefined
+      ? Math.min(100, Math.max(0, Number(disk.freePercent)))
+      : Number((100 - usedPct).toFixed(1));
+    const barClass = usedPct >= 95 ? ' is-danger' : usedPct >= 85 ? ' is-warn' : '';
     return {
-      pct: Math.min(100, Math.max(0, disk.usedPercent || 0)),
-      text: `已用 ${formatBytes(disk.usedBytes)} / 共 ${formatBytes(disk.totalBytes)}`,
+      title,
+      rightText: `剩 ${freePct}%`,
+      pct: usedPct,
+      barClass,
+      freeText: `剩余 ${formatBytes(freeBytes)}`,
+      subText: `共 ${formatBytes(disk.totalBytes)} · 已用 ${formatBytes(disk.usedBytes)}`,
     };
   }
 
@@ -956,13 +1313,14 @@
 
       <div class="storage-box">
         <div class="storage-top">
-          <span>存储用量</span>
-          <span>${disk.pct}%</span>
+          <span>${esc(disk.title)}</span>
+          <span class="storage-pct${disk.barClass}">${esc(disk.rightText)}</span>
         </div>
         <div class="storage-track">
-          <span class="storage-fill" style="width:${disk.pct}%"></span>
+          <span class="storage-fill${disk.barClass}" style="width:${disk.pct}%"></span>
         </div>
-        <div class="storage-text">${esc(disk.text)}</div>
+        <div class="storage-free">${esc(disk.freeText)}</div>
+        ${disk.subText ? `<div class="storage-text">${esc(disk.subText)}</div>` : ''}
       </div>
 
       <div class="rail-foot-acts">
@@ -1153,13 +1511,37 @@
             <div class="empty-state">
               ${I.emptyClip()}
               <h3>剪贴板是空的</h3>
-              <p>在任意设备输入一段文字并发送，这里就会实时同步显示出来。</p>
+              <p>在任意设备输入文字、粘贴截图（Ctrl+V）或上传图片并发送，这里就会实时同步显示。</p>
             </div>
           </div>`
         : `<div class="clip-list">
             ${state.clips
               .map((c) => {
                 const copied = state.copiedClipId === c.id;
+                if (c.kind === 'image') {
+                  return `<div class="clip-card">
+                    <div class="clip-body">
+                      <div class="clip-img-wrap" data-clip-preview="${esc(c.id)}" data-clip-img-lp="${esc(c.id)}" title="点击查看大图 · 长按或右键弹出菜单">
+                        <img class="clip-img-thumb" src="${esc(clipImageUrl(c.id, false))}" alt="${esc(c.name || '剪贴板图片')}" draggable="false" />
+                      </div>
+                      ${c.text ? `<div class="clip-img-caption">${esc(c.text)}</div>` : ''}
+                      <div class="clip-meta">
+                        <span class="clip-src">${deviceIcon(c.device, 13)}<span>${esc(c.device)}</span></span>
+                        <span>${esc(formatBytes(c.size))}</span>
+                        <span>${esc(formatRelativeTime(c.createdAt))}</span>
+                      </div>
+                    </div>
+                    <div class="clip-card-acts">
+                      <button class="copy-btn ${copied ? 'copied' : ''}" data-copy-clip="${esc(c.id)}">
+                        ${copied ? I.check(15) : I.copy(15)}
+                        <span>${copied ? '已复制' : '复制'}</span>
+                      </button>
+                      <button class="icon-btn" data-ocr-clip="${esc(c.id)}" title="识别文字（Umi-OCR）" aria-label="识别文字">${I.scanText(16)}</button>
+                      <a class="icon-btn" href="${esc(clipImageUrl(c.id, true))}" download="${esc(c.name || 'image.png')}" title="下载图片" aria-label="下载">${I.download(16)}</a>
+                      <button class="icon-btn danger" data-del-clip="${esc(c.id)}" title="删除这条记录" aria-label="删除">${I.x(16)}</button>
+                    </div>
+                  </div>`;
+                }
                 return `<div class="clip-card">
                   <div class="clip-body">
                     <div class="clip-text ${c.isUrl ? 'is-url' : ''}">${esc(c.text)}</div>
@@ -1180,6 +1562,17 @@
               .join('')}
           </div>`;
 
+    const stagedImgHtml = state.clipPendingImage
+      ? `<div class="clip-staged-img">
+          <img class="clip-staged-thumb" src="${esc(state.clipPendingImage.previewUrl)}" alt="" />
+          <div class="clip-staged-meta">
+            <div class="clip-staged-name">${esc(state.clipPendingImage.name)}</div>
+            <div class="clip-staged-size">${esc(formatBytes(state.clipPendingImage.size))} · 可选填上方说明文字后发送</div>
+          </div>
+          <button type="button" class="icon-btn danger" data-action="remove-clip-img" title="移除图片" aria-label="移除图片">${I.x(16)}</button>
+        </div>`
+      : '';
+
     return `<section class="desk-main">
       <div class="desk-header">
         <div>
@@ -1196,17 +1589,19 @@
       </div>
 
       <div class="clip-composer">
-        <textarea id="clipTextarea" class="clip-textarea" maxlength="${MAX_CLIP_CHARS}" placeholder="输入或粘贴文字，发送到所有设备">${esc(state.clipDraft)}</textarea>
+        <textarea id="clipTextarea" class="clip-textarea" maxlength="${MAX_CLIP_CHARS}" placeholder="输入文字、按 Ctrl+V 直接粘贴截图/图片，发送到所有设备">${esc(state.clipDraft)}</textarea>
+        ${stagedImgHtml}
         <div class="clip-composer-foot">
           <span class="clip-dev-tag">
             ${deviceIcon(state.deviceName, 14)}
             <span>当前设备：</span>
             ${devEditHtml}
+            <button type="button" class="clip-img-pick-btn" data-action="pick-clip-img">${I.image(14)}<span>图片</span></button>
             <span>· Ctrl + Enter 发送</span>
           </span>
           <div style="display:flex;align-items:center;">
             <span class="clip-char ${state.clipDraft.length > MAX_CLIP_CHARS ? 'over' : ''}" id="clipCharCount">${state.clipDraft.length} / ${MAX_CLIP_CHARS} 字</span>
-            <button class="btn btn-primary" data-action="send-clip">${I.send(15)}<span>发送</span></button>
+            <button class="btn btn-primary" data-action="send-clip" ${state.submitting ? 'disabled' : ''}>${I.send(15)}<span>${state.submitting ? '发送中…' : '发送'}</span></button>
           </div>
         </div>
       </div>
@@ -1243,24 +1638,23 @@
     const curTitle = state.breadcrumbs[state.breadcrumbs.length - 1]?.name || '我的文件';
     const parentCrumb = state.breadcrumbs.length > 1 ? state.breadcrumbs[state.breadcrumbs.length - 2] : null;
     const headerTitle = isFiles ? curTitle : isTemp ? '临时中转' : '共享剪贴板';
-    const headerSub = isFiles
+    const headerSub = isFiles || isTemp
       ? '已连接 · 存储主机'
-      : isTemp
-        ? `仅保留当天${state.tempDayKey ? `（${state.tempDayKey}）` : ''} · 次日清理`
-        : `当前设备：${state.deviceName}`;
+      : `当前设备：${state.deviceName}`;
 
     let scrollHtml = '';
     if (isFiles) {
       scrollHtml = `
         <div class="mob-storage">
           <div class="mob-storage-top">
-            <span>存储用量</span>
-            <span class="mob-storage-pct">${disk.pct}%</span>
+            <span>${esc(disk.title)}</span>
+            <span class="mob-storage-pct${disk.barClass}">${esc(disk.rightText)}</span>
           </div>
           <div class="storage-track">
-            <span class="storage-fill" style="width:${disk.pct}%"></span>
+            <span class="storage-fill${disk.barClass}" style="width:${disk.pct}%"></span>
           </div>
-          <div class="storage-text" style="font-size:13px;margin-top:8px">${esc(disk.text)}</div>
+          <div class="storage-free mob">${esc(disk.freeText)}</div>
+          ${disk.subText ? `<div class="storage-text mob">${esc(disk.subText)}</div>` : ''}
         </div>
 
         <div class="mob-cta-row">
@@ -1360,12 +1754,27 @@
            <button type="button" class="clip-dev-edit-btn" data-action="save-device-name">保存</button>`
         : `<button type="button" class="mob-dev-chip" data-action="edit-device-name">${deviceIcon(state.deviceName, 14)}<strong>${esc(state.deviceName)}</strong>${I.edit(13)}</button>`;
 
+      const mobStagedHtml = state.clipPendingImage
+        ? `<div class="clip-staged-img">
+            <img class="clip-staged-thumb" src="${esc(state.clipPendingImage.previewUrl)}" alt="" />
+            <div class="clip-staged-meta">
+              <div class="clip-staged-name">${esc(state.clipPendingImage.name)}</div>
+              <div class="clip-staged-size">${esc(formatBytes(state.clipPendingImage.size))}</div>
+            </div>
+            <button type="button" class="mob-del-clip-btn" data-action="remove-clip-img" aria-label="移除图片">${I.x(16)}</button>
+          </div>`
+        : '';
+
       scrollHtml = `
         <div class="mob-clip-box">
-          <textarea id="clipTextarea" class="mob-clip-input" maxlength="${MAX_CLIP_CHARS}" placeholder="输入或粘贴文字，发送到所有设备">${esc(state.clipDraft)}</textarea>
+          <textarea id="clipTextarea" class="mob-clip-input" maxlength="${MAX_CLIP_CHARS}" placeholder="输入文字或选择图片，发送到所有设备">${esc(state.clipDraft)}</textarea>
+          ${mobStagedHtml}
           <div class="mob-clip-foot">
             <div style="display:flex;align-items:center;gap:6px">${devHtml}</div>
-            <button class="btn btn-primary mob-send-btn" data-action="send-clip">${I.send(15)}<span>发送</span></button>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button type="button" class="mob-clip-img-btn" data-action="pick-clip-img">${I.image(16)}<span>图片</span></button>
+              <button class="btn btn-primary mob-send-btn" data-action="send-clip" ${state.submitting ? 'disabled' : ''}>${I.send(15)}<span>发送</span></button>
+            </div>
           </div>
         </div>
 
@@ -1390,12 +1799,31 @@
             ? `<div style="text-align:center;padding:34px 12px">
                 ${I.emptyClip()}
                 <h3 style="font-size:17px;color:var(--ink);margin-top:10px">剪贴板是空的</h3>
-                <p style="font-size:14px;color:var(--muted);margin-top:6px">在任意设备输入文字并发送即可实时同步。</p>
+                <p style="font-size:14px;color:var(--muted);margin-top:6px">输入文字或点「图片」发送即可实时同步。</p>
               </div>`
             : `<div class="mob-list">
                 ${state.clips
                   .map((c) => {
                     const copied = state.copiedClipId === c.id;
+                    if (c.kind === 'image') {
+                      return `<div class="mob-clip-card">
+                        <div class="mob-clip-img-wrap" data-clip-preview="${esc(c.id)}" data-clip-img-lp="${esc(c.id)}">
+                          <img class="mob-clip-img-thumb" src="${esc(clipImageUrl(c.id, false))}" alt="${esc(c.name || '剪贴板图片')}" draggable="false" />
+                        </div>
+                        ${c.text ? `<div class="clip-img-caption">${esc(c.text)}</div>` : ''}
+                        <div class="mob-clip-row">
+                          <span class="mob-clip-meta">${esc(c.device)} · ${esc(formatBytes(c.size))} · ${esc(formatRelativeTime(c.createdAt))}</span>
+                          <div class="mob-clip-acts">
+                            <button class="mob-copy-btn ${copied ? 'copied' : ''}" data-copy-clip="${esc(c.id)}">
+                              ${copied ? I.check(15) : I.copy(15)}
+                              <span>${copied ? '已复制' : '复制'}</span>
+                            </button>
+                            <a class="mob-del-clip-btn" href="${esc(clipImageUrl(c.id, true))}" download="${esc(c.name || 'image.png')}" aria-label="下载">${I.download(16)}</a>
+                            <button class="mob-del-clip-btn" data-del-clip="${esc(c.id)}" aria-label="删除">${I.x(16)}</button>
+                          </div>
+                        </div>
+                      </div>`;
+                    }
                     return `<div class="mob-clip-card">
                       <div class="mob-clip-text ${c.isUrl ? 'is-url' : ''}">${esc(c.text)}</div>
                       <div class="mob-clip-row">
@@ -1537,9 +1965,9 @@
     const media = lb.items[lb.index];
     if (!media) return '';
 
-    const mediaRaw = (m) => (m.isTemp ? tempRawUrl(m.id, false) : rawUrl(m.path, false));
-    const mediaDl = (m) => (m.isTemp ? tempRawUrl(m.id, true) : rawUrl(m.path, true));
-    const mediaPreview = (m) => (m.isTemp ? tempThumbUrl(m.id, 'preview') : thumbUrl(m.path, 'preview'));
+    const mediaRaw = (m) => (m.isClip ? clipImageUrl(m.id, false) : m.isTemp ? tempRawUrl(m.id, false) : rawUrl(m.path, false));
+    const mediaDl = (m) => (m.isClip ? clipImageUrl(m.id, true) : m.isTemp ? tempRawUrl(m.id, true) : rawUrl(m.path, true));
+    const mediaPreview = (m) => (m.isClip ? clipImageUrl(m.id, false) : m.isTemp ? tempThumbUrl(m.id, 'preview') : thumbUrl(m.path, 'preview'));
 
     let stageBody = '';
     if (media.mediaKind === 'video') {
@@ -1553,10 +1981,39 @@
       </div>`;
     } else {
       const imgSrc = media.isHeic ? mediaPreview(media) : mediaRaw(media);
-      stageBody = `<img class="lb-img" src="${esc(imgSrc)}" alt="${esc(media.name)}" data-lb-img="1" />`;
+      const lpAttr = media.isClip ? ` data-clip-img-lp="${esc(media.id)}" draggable="false"` : '';
+      const zoomVal = Math.max(1, Math.min(5, Number(lb.zoom || 1)));
+      const transformStyle = zoomVal > 1.001 || lb.panX || lb.panY
+        ? ` style="transform:translate3d(${Number(lb.panX || 0).toFixed(1)}px,${Number(lb.panY || 0).toFixed(1)}px,0) scale(${zoomVal.toFixed(4)})"`
+        : '';
+      stageBody = `<div class="lb-img-wrap" data-lb-wrap="1"${transformStyle}>
+        <img class="lb-img" src="${esc(imgSrc)}" alt="${esc(media.name)}" data-lb-img="1"${lpAttr} />
+        ${media.isClip ? `<div class="lb-ocr-layer${state.lbShowOcrBoxes ? ' show-boxes' : ''}" data-lb-ocr-layer="${esc(media.id)}" aria-label="图片可选文字层"></div>` : ''}
+      </div>`;
     }
 
+    const isImgStage = media.mediaKind !== 'video' && !lb.fallback;
+    const zoomPct = Math.round(Math.max(1, Math.min(5, Number(lb.zoom || 1))) * 100);
+    const ocrEntry = media.isClip ? state.ocrCache[media.id] : null;
+    const hasOcrBlocks = Boolean(ocrEntry && Array.isArray(ocrEntry.blocks) && ocrEntry.blocks.length > 0);
+    const ocrLoading = Boolean(media.isClip && state.ocrLoadingIds[media.id]);
     const showNav = lb.items.length > 1;
+    const footText = media.isClip
+      ? ocrLoading && !ocrEntry
+        ? '正在提取图片文字，稍后即可直接选中复制…'
+        : hasOcrBlocks
+          ? `可直接拖选文字复制（已识别 ${ocrEntry.blocks.length} 处）${state.isMobile ? ' · 双击放大' : ' · 滚轮缩放'}`
+          : `${state.isMobile ? '双击/双指缩放' : '滚轮缩放 · 双击放大'} · 按 Esc 关闭`
+      : `${state.isMobile ? '双击/双指缩放' : '滚轮缩放 · 双击放大'} · 按 Esc 关闭${showNav ? ' · 左右键切换' : ''}`;
+
+    const zoomGroupHtml = isImgStage
+      ? `<div class="lb-zoom-group" aria-label="图片缩放">
+          <button type="button" class="lb-zoom-btn" id="lbZoomOut" data-action="lb-zoom-out" title="缩小 (-)" aria-label="缩小" ${zoomPct <= 100 ? 'disabled' : ''}>−</button>
+          <button type="button" class="lb-zoom-btn lb-zoom-val" id="lbZoomVal" data-action="lb-zoom-reset" title="重置为适应屏幕 (0)">${zoomPct}%</button>
+          <button type="button" class="lb-zoom-btn" id="lbZoomIn" data-action="lb-zoom-in" title="放大 (+)" aria-label="放大" ${zoomPct >= 500 ? 'disabled' : ''}>+</button>
+        </div>`
+      : '';
+
     return `<div class="lightbox" role="dialog" aria-modal="true" data-lb-backdrop="1">
       <div class="lb-top">
         <div class="lb-info">
@@ -1564,19 +2021,22 @@
           <div class="lb-meta">${esc(media.type)} · ${esc(formatBytes(media.size))} · ${esc(formatTime(media.mtimeMs || media.createdAt))} (${lb.index + 1}/${lb.items.length})</div>
         </div>
         <div class="lb-actions">
+          ${media.isClip ? `<button class="lb-btn${state.lbShowOcrBoxes ? ' active' : ''}" id="lbOcrBoxBtn" data-action="toggle-lb-ocr-boxes" style="${hasOcrBlocks ? '' : 'display:none'}">${I.eye(15)}<span>框选</span></button>` : ''}
+          ${media.isClip ? `<button class="lb-btn" data-ocr-clip="${esc(media.id)}">${I.scanText(15)}<span>识别文字</span></button>` : ''}
           <a class="lb-btn" href="${esc(mediaDl(media))}" download="${esc(media.name)}">${I.download(15)}<span>下载</span></a>
           <button class="lb-btn close" data-action="close-lightbox" aria-label="关闭">${I.x(18)}</button>
         </div>
       </div>
 
-      <div class="lb-stage">
+      <div class="lb-stage${zoomPct > 100 ? ' is-zoomed' : ''}">
         ${showNav ? `<button class="lb-nav prev" data-action="lb-prev" aria-label="上一项">${I.chevLeft(24)}</button>` : ''}
         ${stageBody}
         ${showNav ? `<button class="lb-nav next" data-action="lb-next" aria-label="下一项">${I.chevRight(24)}</button>` : ''}
       </div>
 
       <div class="lb-foot">
-        <span>按 Esc 关闭${showNav ? ' · 左右方向键切换上一项 / 下一项' : ''}</span>
+        ${zoomGroupHtml}
+        <span id="lbFootText">${esc(footText)}</span>
       </div>
     </div>`;
   }
@@ -1871,6 +2331,28 @@
               <span>启用图片/视频缩略图与 HEIC 预览缓存（需本机安装 ffmpeg）</span>
             </label>
 
+            <div class="cfg-divider"></div>
+
+            <div>
+              <label class="field-label" for="cfgOcrUrl">Umi-OCR 接口地址（剪贴板图片文字识别）</label>
+              <div class="cfg-row-inline">
+                <input id="cfgOcrUrl" class="field-input mono" type="text" value="${esc(cfg.ocrApiUrl || 'http://127.0.0.1:1224/api/ocr')}" placeholder="http://127.0.0.1:1224/api/ocr" />
+                <button type="button" class="btn btn-secondary" data-action="test-ocr-url" ${m.ocrTesting ? 'disabled' : ''}>${m.ocrTesting ? '检测中…' : '测试连接'}</button>
+              </div>
+              <div class="field-hint">在存储主机启动 Umi-OCR 后，于「全局设置 → 服务」开启 HTTP 服务（默认端口 1224）。</div>
+              ${
+                m.ocrTestMsg
+                  ? `<div class="ocr-test-msg ${m.ocrTestOk ? 'ok' : 'err'}">${esc(m.ocrTestMsg)}</div>`
+                  : ''
+              }
+            </div>
+
+            <div>
+              <label class="field-label" for="cfgOcrExePath">Umi-OCR 程序路径（留空则自动查找）</label>
+              <input id="cfgOcrExePath" class="field-input mono" type="text" value="${esc(cfg.ocrExePath || '')}" placeholder="例如 D:\\Tools\\Umi-OCR\\Umi-OCR.exe" />
+              <div class="field-hint">使用 start-filenet.bat / start-filenet.ps1 启动时，若 Umi-OCR 未运行，会自动按「此路径 → tools\\Umi-OCR\\ → PATH」顺序查找并拉起。</div>
+            </div>
+
             ${m.error ? `<div class="form-error">${esc(m.error)}</div>` : ''}
           </div>
 
@@ -1882,7 +2364,84 @@
       </div>`;
     }
 
+    if (m.type === 'ocr') {
+      const aboveCls = state.lightbox ? ' is-above-lb' : '';
+      let bodyHtml = '';
+      if (m.loading) {
+        bodyHtml = `<div class="ocr-loading"><div class="boot-spinner" aria-hidden="true"></div><span>正在通过 ${esc(m.engine || 'Umi-OCR')} 识别图片文字…</span></div>`;
+      } else if (m.error) {
+        bodyHtml = `<div class="ocr-error-box">${esc(m.error)}</div>`;
+      } else if (!m.text) {
+        bodyHtml = `<div class="ocr-empty">未在图片中识别到文字</div>`;
+      } else {
+        bodyHtml = `<textarea id="ocrResultText" class="ocr-textarea" aria-label="识别结果">${esc(m.text)}</textarea>`;
+      }
+
+      return `<div class="overlay-dim${aboveCls}" data-close-modal="1">
+        <div class="modal ocr-modal" role="dialog" aria-modal="true">
+          <button type="button" class="icon-btn modal-close" data-close-modal="1" aria-label="关闭">${I.x(17)}</button>
+          <div class="modal-ico">${I.scanText(21)}</div>
+          <h3 class="modal-title">图片文字识别</h3>
+          <div class="modal-body">
+            <div class="ocr-meta-bar">
+              <span class="ocr-badge">${esc(m.engine || 'Umi-OCR')}</span>
+              ${!m.loading && !m.error && m.cached ? `<span class="ocr-badge muted">已缓存</span>` : ''}
+              ${!m.loading && !m.error && m.text ? `<span class="ocr-badge muted tnum">${m.lines || m.text.split(/\r?\n/).length} 行 · ${m.text.length} 字</span>` : ''}
+            </div>
+            ${bodyHtml}
+          </div>
+          <div class="modal-foot ocr-modal-foot">
+            <div class="ocr-foot-left">
+              <button type="button" class="btn btn-secondary" data-action="ocr-rerun" ${m.loading ? 'disabled' : ''}>${I.refresh(15)}<span>${m.error ? '重试' : '重新识别'}</span></button>
+              ${!m.loading && !m.error && m.text ? `<button type="button" class="btn btn-secondary" data-action="ocr-send-clip">${I.send(15)}<span>发到剪贴板</span></button>` : ''}
+            </div>
+            <div class="ocr-foot-right">
+              ${!m.loading && !m.error && m.text ? `<button type="button" class="btn btn-primary" data-action="ocr-copy">${I.copy(15)}<span>复制文字</span></button>` : ''}
+              <button type="button" class="btn ${!m.loading && !m.error && m.text ? 'btn-secondary' : 'btn-primary'}" data-close-modal="1">关闭</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    }
+
     return '';
+  }
+
+  function renderClipImageMenuHtml() {
+    const cm = state.clipMenu;
+    if (!cm || !cm.item) return '';
+    const item = cm.item;
+    const aboveCls = state.lightbox ? ' is-above-lb' : '';
+
+    if (state.isMobile) {
+      return `<div class="mob-sheet-backdrop${aboveCls}" data-close-clip-menu="1">
+        <div class="mob-sheet" role="menu" aria-label="图片操作">
+          <div class="sheet-grab"></div>
+          <div class="sheet-head">
+            <div class="sheet-head-name">${esc(item.name || '剪贴板图片')}</div>
+            <div class="sheet-head-meta">${esc(formatBytes(item.size || 0))}${item.device ? ` · ${esc(item.device)}` : ''}</div>
+          </div>
+          <button type="button" class="sheet-action" data-clip-menu-act="ocr">${I.scanText(19)}<span>识别文字</span></button>
+          <button type="button" class="sheet-action" data-clip-menu-act="preview">${I.eye(19)}<span>查看大图</span></button>
+          <button type="button" class="sheet-action" data-clip-menu-act="download">${I.download(19)}<span>下载</span></button>
+          <button type="button" class="sheet-cancel" data-close-clip-menu="1">取消</button>
+        </div>
+      </div>`;
+    }
+
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const menuW = 184;
+    const menuH = 140;
+    const left = Math.max(12, Math.min(vw - menuW - 12, cm.x));
+    const top = Math.max(12, Math.min(vh - menuH - 12, cm.y));
+    return `<div class="clip-ctx-backdrop" data-close-clip-menu="1">
+      <div class="clip-ctx-menu" role="menu" aria-label="图片操作" style="left:${left}px;top:${top}px">
+        <button type="button" class="clip-ctx-item" data-clip-menu-act="ocr">${I.scanText(16)}<span>识别文字</span></button>
+        <button type="button" class="clip-ctx-item" data-clip-menu-act="preview">${I.eye(16)}<span>查看大图</span></button>
+        <button type="button" class="clip-ctx-item" data-clip-menu-act="download">${I.download(16)}<span>下载</span></button>
+      </div>
+    </div>`;
   }
 
   /* ==========================================================================
@@ -1908,15 +2467,17 @@
       return;
     }
 
-    const curTitle = state.tab === 'temp'
-      ? '临时中转'
-      : (state.breadcrumbs[state.breadcrumbs.length - 1]?.name || '我的文件');
+    const curTitle = state.tab === 'clipboard'
+      ? '共享剪贴板'
+      : state.tab === 'temp'
+        ? '临时中转'
+        : (state.breadcrumbs[state.breadcrumbs.length - 1]?.name || '我的文件');
     const dragOverlayHtml = state.dragging
       ? `<div class="drag-overlay">
           <div class="drag-card">
             <div class="drag-icon">${I.upload(32)}</div>
             <h3>松开即可上传到「${esc(curTitle)}」</h3>
-            <p>${state.tab === 'temp' ? '文件仅保留当天，次日 00:00 自动清理' : '文件将通过私有网络直接流式写入你的存储主机'}</p>
+            <p>${state.tab === 'clipboard' ? '支持拖入 PNG / JPG / GIF / WebP / BMP 图片，发送后全端同步' : state.tab === 'temp' ? '文件仅保留当天，次日 00:00 自动清理' : '文件将通过私有网络直接流式写入你的存储主机'}</p>
           </div>
         </div>`
       : '';
@@ -1933,6 +2494,7 @@
       ${dragOverlayHtml}
       <div id="uploadDrawerHost">${renderUploadDrawerHtml()}</div>
       ${renderLightboxHtml()}
+      ${renderClipImageMenuHtml()}
       ${renderModalHtml()}
     `;
 
@@ -1943,7 +2505,7 @@
       });
     });
 
-    // Bind lightbox image error -> graceful fallback card
+    // Bind lightbox image error -> graceful fallback card & OCR overlay layout on load
     const lbImg = root.querySelector('img[data-lb-img="1"]');
     if (lbImg) {
       lbImg.addEventListener('error', () => {
@@ -1952,6 +2514,12 @@
           render();
         }
       });
+      lbImg.addEventListener('load', () => {
+        layoutLightboxOcrOverlay();
+      });
+      if (lbImg.complete && lbImg.naturalWidth > 0) {
+        layoutLightboxOcrOverlay();
+      }
     }
 
     // Focus helpers for modals
@@ -1991,7 +2559,12 @@
     const len = state.lightbox.items.length;
     state.lightbox.index = (state.lightbox.index + delta + len) % len;
     state.lightbox.fallback = false;
+    state.lightbox.zoom = 1;
+    state.lightbox.panX = 0;
+    state.lightbox.panY = 0;
     render();
+    const cur = state.lightbox.items[state.lightbox.index];
+    if (cur?.isClip) ensureLightboxOcr(cur.id);
   }
 
   async function openMoveModal(item) {
@@ -2065,9 +2638,29 @@
   }
 
   async function sendClipboard() {
+    if (state.clipPendingImage) {
+      const { file } = state.clipPendingImage;
+      const caption = state.clipDraft;
+      state.submitting = true;
+      render();
+      try {
+        const data = await uploadClipboardImageDirect(file, caption);
+        clearPendingClipImage();
+        state.clipDraft = '';
+        if (Array.isArray(data.items)) state.clips = data.items;
+        state.submitting = false;
+        render();
+        showToast('图片已发送到所有设备');
+      } catch (err) {
+        state.submitting = false;
+        render();
+        showToast(err.message, 'info');
+      }
+      return;
+    }
     const text = state.clipDraft;
     if (!text.trim()) {
-      showToast('请输入要发送的文字', 'info');
+      showToast('请输入文字或粘贴/选择图片', 'info');
       return;
     }
     if (text.length > MAX_CLIP_CHARS) {
@@ -2178,10 +2771,56 @@
       return;
     }
 
+    if (e.target.dataset.closeClipMenu === '1' || e.target.closest('button[data-close-clip-menu="1"]')) {
+      state.clipMenu = null;
+      render();
+      return;
+    }
+
+    const clipMenuActBtn = e.target.closest('[data-clip-menu-act]');
+    if (clipMenuActBtn && state.clipMenu?.item) {
+      const act = clipMenuActBtn.dataset.clipMenuAct;
+      const targetItem = state.clipMenu.item;
+      state.clipMenu = null;
+      if (act === 'ocr') {
+        await runClipOcr(targetItem, false);
+      } else if (act === 'preview') {
+        if (!state.lightbox || state.lightbox.items[state.lightbox.index]?.id !== targetItem.id) {
+          openClipImageLightbox(targetItem.id);
+        } else {
+          render();
+        }
+      } else if (act === 'download') {
+        render();
+        triggerClipImageDownload(targetItem);
+      }
+      return;
+    }
+
+    const ocrClipBtn = e.target.closest('[data-ocr-clip]');
+    if (ocrClipBtn) {
+      const c = state.clips.find((x) => x.id === ocrClipBtn.dataset.ocrClip && x.kind === 'image');
+      if (c) await runClipOcr(c, false);
+      return;
+    }
+
+    const clipPrev = e.target.closest('[data-clip-preview]');
+    if (clipPrev) {
+      if (Date.now() < suppressClipClickUntil) {
+        e.preventDefault();
+        return;
+      }
+      openClipImageLightbox(clipPrev.dataset.clipPreview);
+      return;
+    }
+
     const copyBtn = e.target.closest('[data-copy-clip]');
     if (copyBtn) {
       const c = state.clips.find((x) => x.id === copyBtn.dataset.copyClip);
-      if (c) copyClipText(c.text, c.id);
+      if (c) {
+        if (c.kind === 'image') copyClipImage(c);
+        else copyClipText(c.text, c.id);
+      }
       return;
     }
 
@@ -2191,6 +2830,7 @@
       try {
         const data = await apiFetch(`/api/clipboard/${encodeURIComponent(id)}`, { method: 'DELETE' });
         if (Array.isArray(data.items)) state.clips = data.items;
+        delete state.ocrCache[id];
         render();
         showToast('已删除该条记录');
       } catch (err) {
@@ -2288,6 +2928,13 @@
         break;
       case 'pick-files':
         document.getElementById('desktopFileInput')?.click();
+        break;
+      case 'pick-clip-img':
+        document.getElementById('clipImageInput')?.click();
+        break;
+      case 'remove-clip-img':
+        clearPendingClipImage();
+        render();
         break;
       case 'pick-album':
         document.getElementById('mobileAlbumInput')?.click();
@@ -2389,6 +3036,66 @@
       case 'open-host-config':
         await openHostConfigModal();
         break;
+      case 'test-ocr-url':
+        if (state.modal?.type === 'host-config') {
+          const ocrUrlVal = (document.getElementById('cfgOcrUrl')?.value || '').trim();
+          state.modal.data.ocrApiUrl = ocrUrlVal;
+          state.modal.ocrTesting = true;
+          state.modal.ocrTestMsg = '';
+          render();
+          try {
+            const res = await apiFetch('/api/admin/ocr-test', {
+              method: 'POST',
+              json: { ocrApiUrl: ocrUrlVal },
+            });
+            if (state.modal?.type !== 'host-config') break;
+            state.modal.ocrTesting = false;
+            state.modal.ocrTestOk = Boolean(res.ok);
+            state.modal.ocrTestMsg = res.ok
+              ? `连接成功（${res.engine || 'Umi-OCR'} · ${res.url}）`
+              : (res.error || '无法连接 Umi-OCR');
+          } catch (err) {
+            if (state.modal?.type !== 'host-config') break;
+            state.modal.ocrTesting = false;
+            state.modal.ocrTestOk = false;
+            state.modal.ocrTestMsg = err.message || '测试连接失败';
+          }
+          render();
+        }
+        break;
+      case 'ocr-rerun':
+        if (state.modal?.type === 'ocr' && state.modal.item) {
+          await runClipOcr(state.modal.item, true);
+        }
+        break;
+      case 'ocr-copy':
+        if (state.modal?.type === 'ocr') {
+          const txt = document.getElementById('ocrResultText')?.value ?? state.modal.text ?? '';
+          state.modal.text = txt;
+          if (txt) await copyClipText(txt, null);
+        }
+        break;
+      case 'ocr-send-clip':
+        if (state.modal?.type === 'ocr') {
+          const txt = (document.getElementById('ocrResultText')?.value ?? state.modal.text ?? '').trim();
+          if (!txt) {
+            showToast('没有可发送的文字', 'info');
+            break;
+          }
+          try {
+            const data = await apiFetch('/api/clipboard', {
+              method: 'POST',
+              json: { text: txt, device: state.deviceName },
+            });
+            if (Array.isArray(data.items)) state.clips = data.items;
+            state.modal = null;
+            render();
+            showToast('识别文字已发送到共享剪贴板');
+          } catch (err) {
+            showToast(err.message, 'info');
+          }
+        }
+        break;
       case 'open-storage-folder':
         try {
           await apiFetch('/api/admin/open-folder', { method: 'POST' });
@@ -2410,6 +3117,28 @@
       case 'close-lightbox':
         state.lightbox = null;
         render();
+        break;
+      case 'toggle-lb-ocr-boxes':
+        state.lbShowOcrBoxes = !state.lbShowOcrBoxes;
+        layoutLightboxOcrOverlay();
+        break;
+      case 'lb-zoom-in':
+        if (state.lightbox) {
+          stepLightboxZoom(1.25);
+        }
+        break;
+      case 'lb-zoom-out':
+        if (state.lightbox) {
+          stepLightboxZoom(1 / 1.25);
+        }
+        break;
+      case 'lb-zoom-reset':
+        if (state.lightbox) {
+          state.lightbox.zoom = 1;
+          state.lightbox.panX = 0;
+          state.lightbox.panY = 0;
+          updateLightboxTransformDom(true);
+        }
         break;
       case 'lb-prev':
         stepLightbox(-1);
@@ -2677,6 +3406,8 @@
       const clipboardMaxItems = Number(document.getElementById('cfgClipMax')?.value || 50);
       const autoReadClipboard = Boolean(document.getElementById('cfgAutoReadClip')?.checked);
       const thumbnailsEnabled = Boolean(document.getElementById('cfgThumbs')?.checked);
+      const ocrApiUrl = (document.getElementById('cfgOcrUrl')?.value || '').trim();
+      const ocrExePath = (document.getElementById('cfgOcrExePath')?.value || '').trim();
 
       if (newPassword && newPassword !== newPassword2) {
         state.modal.error = '两次输入的新口令不一致';
@@ -2704,6 +3435,8 @@
             clipboardMaxItems,
             autoReadClipboard,
             thumbnailsEnabled,
+            ocrApiUrl,
+            ocrExePath,
           },
         });
         state.modal = null;
@@ -2723,16 +3456,89 @@
     }
   });
 
+  // Long-press & context-menu handler for shared clipboard images
+  let clipLpTimer = null;
+  let clipLpTargetEl = null;
+  let clipLpStartX = 0;
+  let clipLpStartY = 0;
+  let suppressClipClickUntil = 0;
+
+  function cancelClipLongPress() {
+    if (clipLpTimer) {
+      clearTimeout(clipLpTimer);
+      clipLpTimer = null;
+    }
+    if (clipLpTargetEl) {
+      clipLpTargetEl.classList.remove('is-pressing');
+      clipLpTargetEl = null;
+    }
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.lb-ocr-block')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const lpEl = e.target.closest('[data-clip-img-lp]');
+    if (!lpEl) return;
+    const clipId = lpEl.dataset.clipImgLp;
+    const item = state.clips.find((x) => x.id === clipId && x.kind === 'image');
+    if (!item) return;
+
+    cancelClipLongPress();
+    clipLpTargetEl = lpEl;
+    clipLpStartX = e.clientX;
+    clipLpStartY = e.clientY;
+    lpEl.classList.add('is-pressing');
+
+    clipLpTimer = setTimeout(() => {
+      const px = clipLpStartX;
+      const py = clipLpStartY;
+      cancelClipLongPress();
+      suppressClipClickUntil = Date.now() + 700;
+      openClipImageMenu(item, px, py);
+    }, 500);
+  });
+
+  document.addEventListener('pointermove', (e) => {
+    if (!clipLpTimer) return;
+    const dx = e.clientX - clipLpStartX;
+    const dy = e.clientY - clipLpStartY;
+    if (Math.hypot(dx, dy) > 10) {
+      cancelClipLongPress();
+    }
+  });
+
+  document.addEventListener('pointerup', cancelClipLongPress);
+  document.addEventListener('pointercancel', cancelClipLongPress);
+  document.addEventListener('scroll', cancelClipLongPress, true);
+
+  document.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('.lb-ocr-block')) return;
+    const lpEl = e.target.closest('[data-clip-img-lp]');
+    if (!lpEl) return;
+    const clipId = lpEl.dataset.clipImgLp;
+    const item = state.clips.find((x) => x.id === clipId && x.kind === 'image');
+    if (!item) return;
+    e.preventDefault();
+    cancelClipLongPress();
+    suppressClipClickUntil = Date.now() + 400;
+    openClipImageMenu(item, e.clientX, e.clientY);
+  });
+
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (state.lightbox) {
-        state.lightbox = null;
+      if (state.clipMenu) {
+        state.clipMenu = null;
         render();
         return;
       }
       if (state.modal) {
         state.modal = null;
+        render();
+        return;
+      }
+      if (state.lightbox) {
+        state.lightbox = null;
         render();
         return;
       }
@@ -2743,6 +3549,20 @@
       }
     } else if (state.lightbox && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       stepLightbox(e.key === 'ArrowRight' ? 1 : -1);
+    } else if (state.lightbox && !state.modal && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        stepLightboxZoom(1.25);
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        stepLightboxZoom(1 / 1.25);
+      } else if (e.key === '0') {
+        e.preventDefault();
+        state.lightbox.zoom = 1;
+        state.lightbox.panX = 0;
+        state.lightbox.panY = 0;
+        updateLightboxTransformDom(true);
+      }
     } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && e.target.id === 'clipTextarea') {
       e.preventDefault();
       sendClipboard();
@@ -2761,10 +3581,46 @@
     if (e.target.files?.length) enqueueFiles(e.target.files);
     e.target.value = '';
   });
+  document.getElementById('clipImageInput')?.addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 1) {
+      stageClipboardImage(files[0]);
+    } else if (files.length > 1) {
+      state.submitting = true;
+      render();
+      let okCount = 0;
+      for (const f of files) {
+        try {
+          const data = await uploadClipboardImageDirect(f, '');
+          if (Array.isArray(data.items)) state.clips = data.items;
+          okCount += 1;
+        } catch (err) {
+          showToast(err.message, 'info');
+        }
+      }
+      state.submitting = false;
+      render();
+      if (okCount > 0) showToast(`已发送 ${okCount} 张图片到剪贴板`);
+    }
+  });
 
-  // Global drag-and-drop for files and temp tabs
+  // Paste image directly on clipboard tab (e.g. Win+Shift+S screenshot -> Ctrl+V)
+  window.addEventListener('paste', (e) => {
+    if (!state.status?.authenticated || state.tab !== 'clipboard' || state.modal || state.lightbox) return;
+    const items = Array.from(e.clipboardData?.items || []);
+    const imgItem = items.find((it) => it.kind === 'file' && /^image\//i.test(it.type));
+    if (!imgItem) return;
+    const file = imgItem.getAsFile();
+    if (!file) return;
+    e.preventDefault();
+    stageClipboardImage(file);
+    showToast('已粘贴图片，点击「发送」即可同步');
+  });
+
+  // Global drag-and-drop for files, temp, and clipboard tabs
   window.addEventListener('dragenter', (e) => {
-    if (!state.status?.authenticated || (state.tab !== 'files' && state.tab !== 'temp') || state.modal || state.lightbox) return;
+    if (!state.status?.authenticated || state.modal || state.lightbox) return;
     if (!e.dataTransfer?.types?.includes('Files')) return;
     e.preventDefault();
     state.dragDepth += 1;
@@ -2791,10 +3647,192 @@
     state.dragDepth = 0;
     state.dragging = false;
     render();
-    if (e.dataTransfer?.files?.length) {
-      enqueueFiles(e.dataTransfer.files);
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (!files.length) return;
+    if (state.tab === 'clipboard') {
+      const imgs = files.filter((f) => /^image\/(png|jpeg|gif|webp|bmp)$/i.test(f.type) || /\.(png|jpe?g|gif|webp|bmp)$/i.test(f.name || ''));
+      if (!imgs.length) {
+        showToast('剪贴板仅支持拖入图片，大文件请切换到「临时中转」或「我的文件」', 'info');
+        return;
+      }
+      stageClipboardImage(imgs[0]);
+      showToast('已载入图片，点击「发送」即可同步');
+      return;
     }
+    enqueueFiles(files);
   });
+
+  // Lightbox image zoom & pan helpers (wheel, buttons, double-click, drag, 2-finger pinch)
+  const LB_MIN_ZOOM = 1;
+  const LB_MAX_ZOOM = 5;
+
+  function isLightboxImageOpen() {
+    if (!state.lightbox || state.lightbox.fallback || state.modal || state.clipMenu) return false;
+    const media = state.lightbox.items[state.lightbox.index];
+    return Boolean(media && media.mediaKind !== 'video');
+  }
+
+  function updateLightboxTransformDom(animate = false) {
+    const lb = state.lightbox;
+    if (!lb) return;
+    const zoom = Math.max(LB_MIN_ZOOM, Math.min(LB_MAX_ZOOM, Number(lb.zoom || 1)));
+    lb.zoom = zoom;
+
+    const stage = document.querySelector('.lb-stage');
+    const img = document.querySelector('img[data-lb-img="1"]');
+    const wrap = document.querySelector('[data-lb-wrap="1"]');
+    if (zoom <= 1.001) {
+      lb.panX = 0;
+      lb.panY = 0;
+    } else if (stage && img) {
+      const maxX = Math.max(0, (img.clientWidth * zoom - stage.clientWidth) / 2) + 80;
+      const maxY = Math.max(0, (img.clientHeight * zoom - stage.clientHeight) / 2) + 80;
+      lb.panX = Math.max(-maxX, Math.min(maxX, Number(lb.panX || 0)));
+      lb.panY = Math.max(-maxY, Math.min(maxY, Number(lb.panY || 0)));
+    }
+
+    if (wrap) {
+      if (animate) {
+        wrap.classList.add('is-animating');
+        clearTimeout(wrap._animTimer);
+        wrap._animTimer = setTimeout(() => wrap.classList.remove('is-animating'), 180);
+      } else {
+        wrap.classList.remove('is-animating');
+      }
+      wrap.style.transform = zoom <= 1.001
+        ? ''
+        : `translate3d(${Number(lb.panX || 0).toFixed(1)}px, ${Number(lb.panY || 0).toFixed(1)}px, 0) scale(${zoom.toFixed(4)})`;
+    }
+    if (stage) {
+      stage.classList.toggle('is-zoomed', zoom > 1.001);
+    }
+    const pct = Math.round(zoom * 100);
+    const valBtn = document.getElementById('lbZoomVal');
+    const outBtn = document.getElementById('lbZoomOut');
+    const inBtn = document.getElementById('lbZoomIn');
+    if (valBtn) valBtn.textContent = `${pct}%`;
+    if (outBtn) outBtn.disabled = zoom <= LB_MIN_ZOOM + 0.001;
+    if (inBtn) inBtn.disabled = zoom >= LB_MAX_ZOOM - 0.001;
+  }
+
+  function applyLightboxZoomAt(targetZoom, focalClientX, focalClientY, animate = false) {
+    const lb = state.lightbox;
+    if (!lb) return;
+    const oldZoom = Number(lb.zoom || 1);
+    const nextZoom = Math.max(LB_MIN_ZOOM, Math.min(LB_MAX_ZOOM, targetZoom));
+    if (nextZoom <= 1.001) {
+      lb.zoom = 1;
+      lb.panX = 0;
+      lb.panY = 0;
+      updateLightboxTransformDom(animate);
+      return;
+    }
+    const stage = document.querySelector('.lb-stage');
+    if (stage && Number.isFinite(focalClientX) && Number.isFinite(focalClientY)) {
+      const rect = stage.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = focalClientX - cx;
+      const dy = focalClientY - cy;
+      const ratio = nextZoom / oldZoom;
+      lb.panX = dx - (dx - Number(lb.panX || 0)) * ratio;
+      lb.panY = dy - (dy - Number(lb.panY || 0)) * ratio;
+    } else if (oldZoom > 0) {
+      const ratio = nextZoom / oldZoom;
+      lb.panX = Number(lb.panX || 0) * ratio;
+      lb.panY = Number(lb.panY || 0) * ratio;
+    }
+    lb.zoom = nextZoom;
+    updateLightboxTransformDom(animate);
+  }
+
+  function stepLightboxZoom(factor) {
+    if (!isLightboxImageOpen()) return;
+    applyLightboxZoomAt(Number(state.lightbox.zoom || 1) * factor, NaN, NaN, true);
+  }
+
+  let lbPanActive = false;
+  let lbPanPointerId = null;
+  let lbPanStartX = 0;
+  let lbPanStartY = 0;
+  let lbPanOriginX = 0;
+  let lbPanOriginY = 0;
+  let lbPinchStartDist = 0;
+  let lbPinchStartZoom = 1;
+
+  document.addEventListener('wheel', (e) => {
+    if (!isLightboxImageOpen()) return;
+    if (!e.target.closest('.lb-stage')) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
+    applyLightboxZoomAt(Number(state.lightbox.zoom || 1) * factor, e.clientX, e.clientY, false);
+  }, { passive: false });
+
+  document.addEventListener('dblclick', (e) => {
+    if (!isLightboxImageOpen()) return;
+    if (e.target.closest('.lb-ocr-block') || e.target.closest('button, a')) return;
+    if (!e.target.closest('.lb-stage')) return;
+    e.preventDefault();
+    const cur = Number(state.lightbox.zoom || 1);
+    applyLightboxZoomAt(cur > 1.2 ? 1 : 2, e.clientX, e.clientY, true);
+  });
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!isLightboxImageOpen()) return;
+    if (Number(state.lightbox.zoom || 1) <= 1.001) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest('.lb-ocr-block') || e.target.closest('button, a')) return;
+    if (!e.target.closest('.lb-stage')) return;
+    lbPanActive = true;
+    lbPanPointerId = e.pointerId;
+    lbPanStartX = e.clientX;
+    lbPanStartY = e.clientY;
+    lbPanOriginX = Number(state.lightbox.panX || 0);
+    lbPanOriginY = Number(state.lightbox.panY || 0);
+    document.querySelector('.lb-stage')?.classList.add('is-panning');
+  });
+
+  document.addEventListener('pointermove', (e) => {
+    if (!lbPanActive || e.pointerId !== lbPanPointerId || !state.lightbox) return;
+    state.lightbox.panX = lbPanOriginX + (e.clientX - lbPanStartX);
+    state.lightbox.panY = lbPanOriginY + (e.clientY - lbPanStartY);
+    updateLightboxTransformDom(false);
+  });
+
+  function endLbPan() {
+    if (!lbPanActive) return;
+    lbPanActive = false;
+    lbPanPointerId = null;
+    document.querySelector('.lb-stage')?.classList.remove('is-panning');
+  }
+  document.addEventListener('pointerup', endLbPan);
+  document.addEventListener('pointercancel', endLbPan);
+
+  document.addEventListener('touchstart', (e) => {
+    if (!isLightboxImageOpen() || e.touches.length !== 2) return;
+    if (!e.target.closest('.lb-stage')) return;
+    endLbPan();
+    const t0 = e.touches[0];
+    const t1 = e.touches[1];
+    lbPinchStartDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+    lbPinchStartZoom = Number(state.lightbox.zoom || 1);
+  }, { passive: true });
+
+  document.addEventListener('touchmove', (e) => {
+    if (!isLightboxImageOpen() || e.touches.length !== 2 || lbPinchStartDist <= 0) return;
+    if (!e.target.closest('.lb-stage')) return;
+    e.preventDefault();
+    const t0 = e.touches[0];
+    const t1 = e.touches[1];
+    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+    const midX = (t0.clientX + t1.clientX) / 2;
+    const midY = (t0.clientY + t1.clientY) / 2;
+    applyLightboxZoomAt(lbPinchStartZoom * (dist / lbPinchStartDist), midX, midY, false);
+  }, { passive: false });
+
+  document.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) lbPinchStartDist = 0;
+  }, { passive: true });
 
   // Refresh relative timestamps in clipboard every minute
   setInterval(() => {

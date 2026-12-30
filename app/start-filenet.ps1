@@ -16,6 +16,9 @@ if (-not (Test-Path -LiteralPath $Entry)) {
     exit 1
 }
 
-Write-Host '[FileNet] 正在启动服务...' -ForegroundColor Cyan
-& node $Entry
+Write-Host '[FileNet] 检查并自动启动 Umi-OCR...' -ForegroundColor DarkCyan
+& node (Join-Path $AppDir 'server\start-umi.mjs')
+
+Write-Host '[FileNet] 正在启动服务（已开启服务端代码热重启）...' -ForegroundColor Cyan
+& node --watch --watch-path=server $Entry
 exit $LASTEXITCODE

@@ -38,6 +38,11 @@ import {
 } from './files.mjs';
 import { ClipboardStore } from './clipboard.mjs';
 import { TempFilesStore } from './tempfiles.mjs';
+import {
+  normalizeOcrApiUrl,
+  checkUmiOcrStatus,
+  recognizeImageWithUmiOcr,
+} from './ocr.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -159,6 +164,7 @@ export function createFileNetApp(options = {}) {
     autoReadClipboard: config.autoReadClipboard !== false,
   }));
   const tempFiles = new TempFilesStore(stateDir, () => config.storageRoot);
+  const ocrInFlight = new Map();
 
   // Basic per-IP login rate limiter (8 failures per 5 min)
   const loginAttempts = new Map();
@@ -215,7 +221,18 @@ export function createFileNetApp(options = {}) {
     ['/app.js', 'app.js'],
   ]);
 
-  function serveStatic(res, pathname) {
+  function getPublicAssetVersion() {
+    let maxMtime = 0;
+    for (const relFile of ['index.html', 'styles.css', 'icons.js', 'app.js']) {
+      try {
+        const st = fs.statSync(path.join(publicDir, relFile));
+        if (st.mtimeMs > maxMtime) maxMtime = st.mtimeMs;
+      } catch {}
+    }
+    return Math.round(maxMtime || Date.now()).toString(36);
+  }
+
+  function serveStatic(res, pathname, req) {
     if (pathname === '/favicon.svg') {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#0F766E"/><rect x="7" y="8" width="11" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.96"/><rect x="15.5" y="13.5" width="9.5" height="10.5" rx="2.6" fill="#FFFFFF" fill-opacity="0.45"/><circle cx="22.5" cy="10.5" r="2.6" fill="#F5B041"/></svg>`;
       res.writeHead(200, {
@@ -233,11 +250,36 @@ export function createFileNetApp(options = {}) {
     if (!fs.existsSync(filePath)) return false;
 
     const ext = path.extname(filePath);
+    const st = fs.statSync(filePath);
+    if (ext === '.html') {
+      const v = getPublicAssetVersion();
+      const html = fs
+        .readFileSync(filePath, 'utf8')
+        .replace('/styles.css"', `/styles.css?v=${v}"`)
+        .replace('/icons.js"', `/icons.js?v=${v}"`)
+        .replace('/app.js"', `/app.js?v=${v}"`);
+      const body = Buffer.from(html, 'utf8');
+      res.writeHead(200, {
+        'Content-Type': STATIC_MIME[ext],
+        'Content-Length': String(body.length),
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+      });
+      res.end(body);
+      return true;
+    }
+
+    const etag = `"${st.size.toString(16)}-${Math.round(st.mtimeMs).toString(16)}"`;
+    if (req?.headers?.['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' });
+      res.end();
+      return true;
+    }
     const buf = fs.readFileSync(filePath);
     res.writeHead(200, {
       'Content-Type': STATIC_MIME[ext] || 'application/octet-stream',
       'Content-Length': String(buf.length),
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=60',
+      'ETag': etag,
+      'Cache-Control': 'no-cache',
     });
     res.end(buf);
     return true;
@@ -258,7 +300,7 @@ export function createFileNetApp(options = {}) {
 
     // Serve static frontend files
     if ((method === 'GET' || method === 'HEAD') && !pathname.startsWith('/api/')) {
-      if (serveStatic(res, pathname)) return;
+      if (serveStatic(res, pathname, req)) return;
       return sendJson(res, 404, { error: '页面不存在' });
     }
 
@@ -423,6 +465,8 @@ export function createFileNetApp(options = {}) {
           clipboardMaxItems: config.clipboardMaxItems,
           autoReadClipboard: config.autoReadClipboard !== false,
           thumbnailsEnabled: config.thumbnailsEnabled,
+          ocrApiUrl: config.ocrApiUrl,
+          ocrExePath: config.ocrExePath || '',
           ffmpegAvailable: ffmpegInfo.available,
           ffmpegVersion: ffmpegInfo.version,
           tailscaleIps: net.tailscaleIps,
@@ -494,6 +538,21 @@ export function createFileNetApp(options = {}) {
           next.thumbnailsEnabled = body.thumbnailsEnabled;
         }
 
+        if (body.ocrApiUrl !== undefined) {
+          try {
+            next.ocrApiUrl = normalizeOcrApiUrl(body.ocrApiUrl);
+          } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+          }
+        }
+
+        if (body.ocrExePath !== undefined) {
+          if (typeof body.ocrExePath !== 'string' || /[\x00-\x1f]/.test(body.ocrExePath)) {
+            return sendJson(res, 400, { error: 'Umi-OCR 程序路径格式无效' });
+          }
+          next.ocrExePath = body.ocrExePath.trim();
+        }
+
         config = saveConfig(configPath, next);
         clipboard.prune();
         clipboard.broadcast('update');
@@ -518,10 +577,22 @@ export function createFileNetApp(options = {}) {
               clipboardMaxItems: config.clipboardMaxItems,
               autoReadClipboard: config.autoReadClipboard !== false,
               thumbnailsEnabled: config.thumbnailsEnabled,
+              ocrApiUrl: config.ocrApiUrl,
+              ocrExePath: config.ocrExePath || '',
             },
           },
           extraHeaders
         );
+      }
+
+      if (pathname === '/api/admin/ocr-test' && method === 'POST') {
+        if (!loopback) {
+          return sendJson(res, 403, { error: '仅允许在存储主机本机测试 OCR 连接' });
+        }
+        const body = await readJsonBody(req);
+        const testUrl = body.ocrApiUrl !== undefined ? body.ocrApiUrl : config.ocrApiUrl;
+        const result = await checkUmiOcrStatus(testUrl);
+        return sendJson(res, 200, result);
       }
 
       if (pathname === '/api/admin/open-folder' && method === 'POST') {
@@ -705,6 +776,14 @@ export function createFileNetApp(options = {}) {
         return sendJson(res, 201, { ok: true, item, ...clipboard.list() });
       }
 
+      if (pathname === '/api/clipboard/image' && method === 'POST') {
+        const name = urlObj.searchParams.get('name') || '';
+        const device = urlObj.searchParams.get('device') || '';
+        const caption = urlObj.searchParams.get('caption') || '';
+        const item = await clipboard.addImageFromRequest(req, { name, device, caption });
+        return sendJson(res, 201, { ok: true, item, ...clipboard.list() });
+      }
+
       if (pathname === '/api/clipboard/clear' && method === 'POST') {
         clipboard.clear();
         return sendJson(res, 200, { ok: true, ...clipboard.list() });
@@ -715,14 +794,58 @@ export function createFileNetApp(options = {}) {
         return;
       }
 
-      if (pathname.startsWith('/api/clipboard/') && method === 'DELETE') {
-        const id = decodeURIComponent(pathname.slice('/api/clipboard/'.length));
-        if (!id || id.includes('/')) {
+      if (pathname.startsWith('/api/clipboard/')) {
+        const rest = pathname.slice('/api/clipboard/'.length);
+        const parts = rest.split('/').filter(Boolean);
+        const id = parts[0] ? decodeURIComponent(parts[0]) : '';
+        const sub = parts[1] || '';
+
+        if (!id || id.includes('/') || id.includes('..')) {
           return sendJson(res, 400, { error: '无效的记录 ID' });
         }
-        const removed = clipboard.remove(id);
-        if (!removed) return sendJson(res, 404, { error: '记录不存在' });
-        return sendJson(res, 200, { ok: true, ...clipboard.list() });
+
+        if (sub === 'image' && (method === 'GET' || method === 'HEAD')) {
+          const found = clipboard.getImageById(id);
+          if (!found) return sendJson(res, 404, { error: '图片不存在或已过期' });
+          const forceDownload = urlObj.searchParams.get('download') === '1';
+          streamAbsoluteFile(req, res, found.absPath, found.item.name, forceDownload);
+          return;
+        }
+
+        if (sub === 'ocr' && method === 'POST') {
+          const body = await readJsonBody(req);
+          const force = Boolean(body.force);
+          const found = clipboard.getImageById(id);
+          if (!found) return sendJson(res, 404, { error: '图片不存在或已过期' });
+
+          if (!force) {
+            const cached = clipboard.getOcrResult(id);
+            if (cached && Array.isArray(cached.blocks)) {
+              return sendJson(res, 200, { ok: true, id, cached: true, ...cached });
+            }
+          }
+
+          let task = ocrInFlight.get(id);
+          if (!task) {
+            task = recognizeImageWithUmiOcr(found.absPath, config.ocrApiUrl)
+              .then((result) => clipboard.setOcrResult(id, result) || { ...result, updatedAt: Date.now() })
+              .finally(() => {
+                ocrInFlight.delete(id);
+              });
+            ocrInFlight.set(id, task);
+          }
+
+          const saved = await task;
+          return sendJson(res, 200, { ok: true, id, cached: false, ...saved });
+        }
+
+        if (!sub && method === 'DELETE') {
+          const removed = clipboard.remove(id);
+          if (!removed) return sendJson(res, 404, { error: '记录不存在' });
+          return sendJson(res, 200, { ok: true, ...clipboard.list() });
+        }
+
+        return sendJson(res, 404, { error: '接口不存在' });
       }
 
       return sendJson(res, 404, { error: '接口不存在' });
