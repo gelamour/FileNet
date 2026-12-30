@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>文件管理 · 桌面端 — FileNet UI 原型</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="assets/icons.js" defer></script>
+  <script src="assets/art.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body data-page="files-desktop">
+  <div class="app">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="files-desktop.html" aria-label="FileNet 文件">
+          <i data-logo="36"></i>
+          <span class="brand-name">FileNet</span>
+          <span class="brand-tag">私有云盘</span>
+        </a>
+        <div class="search" id="searchBox">
+          <i data-ic="search" data-size="18"></i>
+          <input id="globalSearch" type="text" placeholder="搜索文件、文件夹…" autocomplete="off" aria-label="搜索文件">
+          <button class="search-clear" id="searchClear" type="button" aria-label="清空搜索"><i data-ic="x" data-size="15"></i></button>
+          <kbd>Ctrl K</kbd>
+        </div>
+        <div class="top-actions">
+          <a class="clip-entry" href="clipboard-desktop.html" title="打开共享剪贴板">
+            <i data-ic="clipboard" data-size="18"></i>
+            <span>剪贴板</span>
+            <span class="clip-count" data-clip-badge>6</span>
+          </a>
+          <button class="device-chip" type="button" data-demo="设备列表：书房主机（存储主机）、公司电脑、iPhone、iPad（原型演示）">
+            <span class="dot online"></span>
+            <i data-ic="monitor" data-size="17"></i>
+            <span>书房主机</span>
+            <i data-ic="chevron-down" data-size="15" data-cls="chev"></i>
+          </button>
+          <button class="icon-btn" type="button" title="设置" aria-label="设置" data-demo="设置面板不在本轮设计范围">
+            <i data-ic="sliders" data-size="19"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="shell">
+      <!-- 侧边栏 -->
+      <aside class="sidebar" aria-label="侧边导航">
+        <div class="side-label">空间</div>
+        <a class="side-item active" href="files-desktop.html"><i data-ic="folder-open" data-size="20"></i><span>全部文件</span></a>
+        <a class="side-item" href="#" data-demo="最近文件：原型仅演示入口"><i data-ic="clock" data-size="20"></i><span>最近</span></a>
+        <a class="side-item" href="clipboard-desktop.html"><i data-ic="clipboard" data-size="20"></i><span>剪贴板</span><span class="side-count" data-clip-badge>6</span></a>
+
+        <div class="side-divider"></div>
+        <div class="side-label">我的文件夹</div>
+        <a class="quick-folder" href="#" data-demo="原型演示：打开文件夹「2026 春节照片」"><span class="qf-ic"><i data-ic="folder" data-size="16"></i></span><span>2026 春节照片</span><span class="qf-count">37</span></a>
+        <a class="quick-folder" href="#" data-demo="原型演示：打开文件夹「装修图纸」"><span class="qf-ic"><i data-ic="folder" data-size="16"></i></span><span>装修图纸</span><span class="qf-count">8</span></a>
+        <a class="quick-folder" href="#" data-demo="原型演示：打开文件夹「工作资料」"><span class="qf-ic"><i data-ic="folder" data-size="16"></i></span><span>工作资料</span><span class="qf-count">12</span></a>
+        <a class="quick-folder" href="#" data-demo="原型演示：打开文件夹「待整理」"><span class="qf-ic"><i data-ic="folder" data-size="16"></i></span><span>待整理</span><span class="qf-count">5</span></a>
+
+        <div class="side-spacer"></div>
+
+        <div class="side-status">
+          <span class="ss-ic"><i data-ic="hard-drive" data-size="17"></i></span>
+          <div>
+            <div class="ss-title">存储主机在线</div>
+            <div class="ss-sub">书房主机 · Tailscale 已连接</div>
+          </div>
+        </div>
+
+        <div class="storage-card">
+          <div class="storage-head">
+            <span class="storage-title"><i data-ic="layers" data-size="16"></i>存储空间</span>
+            <span class="storage-pct tnum">33%</span>
+          </div>
+          <div class="storage-bar" aria-label="已用 168 GB，共 512 GB">
+            <span style="width:15%;background:#3B82F6"></span>
+            <span style="width:13%;background:#22B8B5"></span>
+            <span style="width:5%;background:#F6B24A"></span>
+          </div>
+          <div class="storage-legend">
+            <span><i style="background:#3B82F6"></i>图片 76 GB</span>
+            <span><i style="background:#22B8B5"></i>视频 66 GB</span>
+            <span><i style="background:#F6B24A"></i>文档 26 GB</span>
+          </div>
+          <div class="storage-text">已用 <b>168 GB</b> / 共 512 GB</div>
+        </div>
+      </aside>
+
+      <!-- 主内容 -->
+      <main class="main">
+        <div class="page-head">
+          <div>
+            <nav class="breadcrumb" aria-label="面包屑">
+              <a href="files-desktop.html">全部文件</a>
+              <i data-ic="chevron-right" data-size="14" data-cls="sep"></i>
+              <a href="#" data-demo="原型演示：返回「照片」">照片</a>
+              <i data-ic="chevron-right" data-size="14" data-cls="sep"></i>
+              <span class="cur">2026 春节</span>
+            </nav>
+            <div class="page-title-row">
+              <h1 class="page-title">2026 春节</h1>
+              <span class="title-count" id="titleCount">10 项</span>
+            </div>
+          </div>
+          <div class="page-head-side">
+            <span class="sync-note"><i data-ic="check-circle" data-size="16"></i>已同步到 5 台设备</span>
+          </div>
+        </div>
+
+        <!-- 工具栏 -->
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <button class="btn btn-primary" type="button" data-upload-trigger><i data-ic="upload" data-size="18"></i>上传文件</button>
+            <button class="btn btn-secondary" type="button" id="newFolderBtn"><i data-ic="folder-plus" data-size="18"></i>新建文件夹</button>
+          </div>
+          <div class="toolbar-right">
+            <div class="segmented" id="viewSeg" role="group" aria-label="视图切换">
+              <button class="seg-btn active" type="button" data-view="list" title="列表视图" aria-label="列表视图"><i data-ic="list" data-size="18"></i></button>
+              <button class="seg-btn" type="button" data-view="grid" title="网格视图" aria-label="网格视图"><i data-ic="grid" data-size="18"></i></button>
+            </div>
+            <div class="sort-wrap">
+              <button class="btn btn-secondary" type="button" id="sortBtn" aria-haspopup="true">
+                <i data-ic="sort" data-size="17"></i><span id="sortLabel">最近修改</span><i data-ic="chevron-down" data-size="15"></i>
+              </button>
+              <div class="sort-pop" id="sortPop" hidden role="menu">
+                <button class="sort-opt active" type="button" data-sort="modified-desc" data-label="最近修改"><i data-ic="clock" data-size="17"></i><span>最近修改（新 → 旧）</span><i data-ic="check" data-size="16" data-cls="so-check"></i></button>
+                <button class="sort-opt" type="button" data-sort="modified-asc" data-label="最早修改"><i data-ic="clock" data-size="17"></i><span>最早修改（旧 → 新）</span><i data-ic="check" data-size="16" data-cls="so-check"></i></button>
+                <button class="sort-opt" type="button" data-sort="name-asc" data-label="按名称"><i data-ic="type" data-size="17"></i><span>名称（A → Z）</span><i data-ic="check" data-size="16" data-cls="so-check"></i></button>
+                <button class="sort-opt" type="button" data-sort="size-desc" data-label="按大小"><i data-ic="layers" data-size="17"></i><span>大小（大 → 小）</span><i data-ic="check" data-size="16" data-cls="so-check"></i></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 文件列表 / 网格 / 空状态（由 JS 渲染） -->
+        <section id="filesArea" class="list-card" aria-label="文件列表"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 上传进度浮层 -->
+  <aside class="upload-panel" id="uploadPanel" aria-label="上传进度">
+    <div class="up-head">
+      <div class="up-head-ic"><i data-ic="upload" data-size="18"></i></div>
+      <div>
+        <div class="up-head-title" id="upTitle">正在上传 2 个文件</div>
+        <div class="up-head-sub">上传期间可继续浏览文件</div>
+      </div>
+      <button class="icon-btn sm" type="button" id="upClose" title="收起" aria-label="收起上传面板"><i data-ic="chevron-down" data-size="18"></i></button>
+    </div>
+    <div class="up-body">
+      <div class="up-item" id="upItem1">
+        <div class="up-row">
+          <div class="up-file-ic video"><i data-ic="video" data-size="18"></i></div>
+          <div class="up-info">
+            <div class="up-name">VID_20260115.mp4</div>
+            <div class="up-status"><b>42% · 3.2 MB/s</b> · 1.24 GB / 2.96 GB</div>
+          </div>
+          <div class="up-right">
+            <button class="up-pause" type="button" title="暂停" aria-label="暂停上传" data-paused="0"><i data-ic="pause" data-size="14"></i></button>
+            <button class="up-pause" type="button" title="取消上传" aria-label="取消上传" data-up-cancel><i data-ic="x" data-size="15"></i></button>
+          </div>
+        </div>
+        <div class="up-bar"><div class="up-fill" style="width:42%"></div></div>
+      </div>
+      <div class="up-item" id="upItem2">
+        <div class="up-row">
+          <div class="up-file-ic zip"><i data-ic="file-text" data-size="19"></i></div>
+          <div class="up-info">
+            <div class="up-name">春节视频合集.zip</div>
+            <div class="up-status"><b>78% · 5.8 MB/s</b> · 4.21 GB / 5.40 GB</div>
+          </div>
+          <div class="up-right">
+            <button class="up-pause" type="button" title="暂停" aria-label="暂停上传" data-paused="0"><i data-ic="pause" data-size="14"></i></button>
+            <button class="up-pause" type="button" title="取消上传" aria-label="取消上传" data-up-cancel><i data-ic="x" data-size="15"></i></button>
+          </div>
+        </div>
+        <div class="up-bar"><div class="up-fill" style="width:78%"></div></div>
+      </div>
+    </div>
+    <div class="up-foot">
+      <span><b id="upFootCount">2 个任务</b> · 剩余约 4 分 20 秒</span>
+      <span>
+        <button class="up-foot-link" type="button" id="upPauseAll">全部暂停</button>
+        <button class="up-foot-link" type="button" data-demo="最小化到后台后，上传会继续进行（原型演示）">后台运行</button>
+      </span>
+    </div>
+  </aside>
+
+  <!-- 拖拽上传提示状态 -->
+  <div class="drop-overlay" id="dropOverlay" hidden>
+    <div class="drop-card" role="status">
+      <div class="drop-icon"><i data-ic="cloud-upload" data-size="40"></i></div>
+      <h2>松开鼠标，上传到「<em>2026 春节</em>」</h2>
+      <p>支持多选，大文件会自动分片续传；视频上传完成后自动生成缩略图。</p>
+      <div class="drop-chips">
+        <span class="drop-chip"><i data-ic="image" data-size="15"></i>照片</span>
+        <span class="drop-chip"><i data-ic="video" data-size="15"></i>视频</span>
+        <span class="drop-chip"><i data-ic="file-text" data-size="15"></i>文档</span>
+        <span class="drop-chip"><i data-ic="folder" data-size="15"></i>整个文件夹</span>
+      </div>
+      <div class="drop-hint"><i data-ic="shield" data-size="14"></i>仅在本机与你的设备之间通过 Tailscale 传输，不经过第三方服务器</div>
+    </div>
+  </div>
+
+  <input type="file" id="filePicker" multiple hidden>
+</body>
+</html>

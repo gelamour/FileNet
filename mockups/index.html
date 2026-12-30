@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FileNet UI 原型总览</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="assets/icons.js" defer></script>
+</head>
+<body class="idx-body" data-page="index">
+  <header class="idx-top">
+    <div class="idx-top-inner">
+      <a class="brand" href="index.html" style="width:auto">
+        <i data-logo="34"></i>
+        <span class="brand-name" style="font-size:19px">FileNet</span>
+        <span class="brand-tag">UI 设计稿</span>
+      </a>
+      <nav class="idx-nav">
+        <a href="#pages">页面总览</a>
+        <a href="#tokens">设计规范</a>
+        <a href="README.md">README 说明</a>
+      </nav>
+      <div class="idx-top-right">
+        <span class="idx-ver">v0.1 · 2026.12</span>
+        <a class="btn btn-primary btn-sm" href="login.html"><i data-ic="arrow-up-right" data-size="15"></i>从登录页开始看</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="idx-hero">
+    <div>
+      <h1>FileNet <span>UI 原型与设计稿</span></h1>
+      <p>个人私有网盘 · 文件管理 &amp; 共享剪贴板。全部页面按「桌面端 / 手机端」成对整理，点击缩略图或下方链接即可打开对应 HTML 原型；所有页面均为原生 HTML / CSS / JS，无外网依赖。</p>
+    </div>
+    <div class="idx-stats">
+      <span class="idx-stat"><i data-ic="layers" data-size="16"></i>5 组页面</span>
+      <span class="idx-stat"><i data-ic="monitor" data-size="16"></i>桌面 1440 × 900</span>
+      <span class="idx-stat"><i data-ic="smartphone" data-size="16"></i>手机 390 × 844</span>
+    </div>
+  </section>
+
+  <main class="idx-main" id="pages">
+    <div class="idx-grid">
+      <!-- 01 登录 -->
+      <article class="pair-card">
+        <div class="pair-previews">
+          <a class="pair-desk" href="login.html" aria-label="打开桌面端登录页">
+            <img src="shots/login.png" alt="桌面端登录页截图">
+            <span class="pair-hover">打开桌面端原型</span>
+          </a>
+          <a class="pair-phone" href="login-mobile.html" aria-label="打开手机端登录页">
+            <img src="shots/login-mobile.png" alt="手机端登录页截图">
+            <span class="pair-hover">打开</span>
+          </a>
+        </div>
+        <div class="pair-body">
+          <div class="pair-top"><span class="pair-num">01</span><h2 class="pair-name">登录页</h2></div>
+          <p class="pair-desc">访问口令、记住这台设备、五台设备的私有网络示意。</p>
+          <div class="pair-links">
+            <a class="link-chip primary" href="login.html"><i data-ic="monitor" data-size="14"></i>桌面端</a>
+            <a class="link-chip" href="login-mobile.html"><i data-ic="smartphone" data-size="14"></i>手机端</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- 02 文件管理 -->
+      <article class="pair-card">
+        <div class="pair-previews">
+          <a class="pair-desk" href="files-desktop.html" aria-label="打开桌面端文件管理">
+            <img src="shots/files-desktop.png" alt="桌面端文件管理截图">
+            <span class="pair-hover">打开桌面端原型</span>
+          </a>
+          <a class="pair-phone" href="files-mobile.html" aria-label="打开手机端文件管理">
+            <img src="shots/files-mobile.png" alt="手机端文件管理截图">
+            <span class="pair-hover">打开</span>
+          </a>
+        </div>
+        <div class="pair-body">
+          <div class="pair-top"><span class="pair-num">02</span><h2 class="pair-name">文件管理</h2></div>
+          <p class="pair-desc">文件夹、上传进度、拖拽上传、排序、预览与空文件夹。</p>
+          <div class="pair-links">
+            <a class="link-chip primary" href="files-desktop.html"><i data-ic="monitor" data-size="14"></i>桌面端</a>
+            <a class="link-chip" href="files-mobile.html"><i data-ic="smartphone" data-size="14"></i>手机端</a>
+            <a class="link-chip" href="files-desktop.html?view=grid"><i data-ic="grid" data-size="14"></i>网格视图</a>
+          </div>
+          <div class="pair-extra">
+            <a href="files-desktop.html?state=drag">拖拽上传状态</a>
+            <a href="files-desktop.html?state=empty">空文件夹</a>
+            <a href="files-mobile.html?sheet=1">上传选项弹层</a>
+            <a href="files-mobile.html?upload=1">手机上传中</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- 03 共享剪贴板 -->
+      <article class="pair-card">
+        <div class="pair-previews">
+          <a class="pair-desk" href="clipboard-desktop.html" aria-label="打开桌面端剪贴板">
+            <img src="shots/clipboard-desktop.png" alt="桌面端剪贴板截图">
+            <span class="pair-hover">打开桌面端原型</span>
+          </a>
+          <a class="pair-phone" href="clipboard-mobile.html" aria-label="打开手机端剪贴板">
+            <img src="shots/clipboard-mobile.png" alt="手机端剪贴板截图">
+            <span class="pair-hover">打开</span>
+          </a>
+        </div>
+        <div class="pair-body">
+          <div class="pair-top"><span class="pair-num">03</span><h2 class="pair-name">共享剪贴板</h2></div>
+          <p class="pair-desc">发送文字、最近内容卡片、一键复制、清空与空状态。</p>
+          <div class="pair-links">
+            <a class="link-chip primary" href="clipboard-desktop.html"><i data-ic="monitor" data-size="14"></i>桌面端</a>
+            <a class="link-chip" href="clipboard-mobile.html"><i data-ic="smartphone" data-size="14"></i>手机端</a>
+          </div>
+          <div class="pair-extra">
+            <a href="clipboard-desktop.html?state=empty">空状态 · 桌面</a>
+            <a href="clipboard-mobile.html?state=empty">空状态 · 手机</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- 04 预览灯箱 -->
+      <article class="pair-card">
+        <div class="pair-previews">
+          <a class="pair-desk" href="preview.html" aria-label="打开桌面端预览灯箱">
+            <img src="shots/preview.png" alt="桌面端图片预览截图">
+            <span class="pair-hover">打开桌面端原型</span>
+          </a>
+          <a class="pair-phone" href="preview-mobile.html" aria-label="打开手机端预览">
+            <img src="shots/preview-mobile.png" alt="手机端预览截图">
+            <span class="pair-hover">打开</span>
+          </a>
+        </div>
+        <div class="pair-body">
+          <div class="pair-top"><span class="pair-num">04</span><h2 class="pair-name">图片 / 视频预览</h2></div>
+          <p class="pair-desc">灯箱、上一张 / 下一张、底部缩略图条与视频播放控件。</p>
+          <div class="pair-links">
+            <a class="link-chip primary" href="preview.html"><i data-ic="monitor" data-size="14"></i>图片预览</a>
+            <a class="link-chip" href="preview-mobile.html"><i data-ic="smartphone" data-size="14"></i>手机预览</a>
+            <a class="link-chip" href="preview.html?type=video"><i data-ic="play" data-size="13"></i>视频</a>
+          </div>
+          <div class="pair-extra">
+            <a href="preview-mobile.html?type=video">视频预览 · 手机</a>
+            <a href="files-desktop.html?view=grid">从网格视图进入</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- 05 弹窗与反馈 -->
+      <article class="pair-card">
+        <div class="pair-previews">
+          <a class="pair-desk" href="modals.html" aria-label="打开桌面端弹窗示例">
+            <img src="shots/modals.png" alt="桌面端弹窗示例截图">
+            <span class="pair-hover">打开桌面端原型</span>
+          </a>
+          <a class="pair-phone" href="modals-mobile.html" aria-label="打开手机端底部弹层示例">
+            <img src="shots/modals-mobile.png" alt="手机端底部弹层截图">
+            <span class="pair-hover">打开</span>
+          </a>
+        </div>
+        <div class="pair-body">
+          <div class="pair-top"><span class="pair-num">05</span><h2 class="pair-name">弹窗与反馈</h2></div>
+          <p class="pair-desc">新建文件夹、重命名、删除确认；手机端统一为底部弹层。</p>
+          <div class="pair-links">
+            <a class="link-chip primary" href="modals.html"><i data-ic="monitor" data-size="14"></i>桌面弹窗</a>
+            <a class="link-chip" href="modals-mobile.html"><i data-ic="smartphone" data-size="14"></i>手机弹层</a>
+          </div>
+          <div class="pair-extra">
+            <a href="modals-mobile.html?type=delete">删除确认 · 手机</a>
+            <a href="modals-mobile.html?type=rename">重命名 · 手机</a>
+            <a href="files-desktop.html">在文件页中点击「新建文件夹」体验</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- 06 设计规范 -->
+      <article class="token-card" id="tokens">
+        <span class="tk-kicker">DESIGN TOKENS</span>
+        <h3>设计规范速览</h3>
+        <p>主色只用于主操作、当前状态与进度；大面积留给白与浅灰蓝，危险操作单独用红。圆角 10–18px，阴影克制，避免装饰性渐变抢内容。</p>
+        <div class="tk-swatches">
+          <div class="tk-swatch"><i style="background:#1D6FF2"></i><b>主色</b><span>#1D6FF2</span></div>
+          <div class="tk-swatch"><i style="background:#12B3B0"></i><b>辅助青</b><span>#12B3B0</span></div>
+          <div class="tk-swatch"><i style="background:#101828"></i><b>墨色</b><span>#101828</span></div>
+          <div class="tk-swatch"><i style="background:#F5F7FB"></i><b>背景</b><span>#F5F7FB</span></div>
+          <div class="tk-swatch"><i style="background:#D92D20"></i><b>危险</b><span>#D92D20</span></div>
+        </div>
+        <div class="tk-specs">
+          <div class="tk-spec"><b>字体</b><span>PingFang / 微软雅黑</span></div>
+          <div class="tk-spec"><b>字号</b><span>桌面 13–24 · 手机 ≥ 14px</span></div>
+          <div class="tk-spec"><b>触控</b><span>手机端可点区域 ≥ 44px</span></div>
+          <div class="tk-spec"><b>圆角</b><span>按钮 10 · 卡片 16 · 弹窗 18</span></div>
+        </div>
+      </article>
+    </div>
+
+    <footer class="idx-foot">
+      <span>FileNet UI 设计稿 · 静态原型，双击任意 HTML 即可离线查看 · 示例数据均为中文生活化占位内容</span>
+      <a href="README.md">查看 README：页面清单、截图对应关系与开放问题 →</a>
+    </footer>
+  </main>
+</body>
+</html>

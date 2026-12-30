@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>弹窗与反馈 — FileNet UI 原型</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="assets/icons.js" defer></script>
+  <script src="assets/art.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body data-page="modals">
+  <header class="doc-top">
+    <a class="brand" href="index.html" style="width:auto">
+      <i data-logo="34"></i>
+      <span class="brand-name" style="font-size:19px">FileNet</span>
+    </a>
+    <a class="doc-back" href="index.html"><i data-ic="arrow-left" data-size="16"></i>返回设计稿总览</a>
+  </header>
+
+  <main class="doc-main">
+    <div class="doc-heading">
+      <div>
+        <div class="doc-kicker"><i data-ic="layers" data-size="15"></i>组件示例 · 桌面端</div>
+        <h1 class="doc-title">弹窗与操作反馈</h1>
+        <p class="doc-sub">统一 18px 圆角与 24px 内边距；标题明确说明操作对象，主按钮只保留一个，危险操作使用红色确认。</p>
+      </div>
+      <div class="doc-heading-side">弹窗宽度 396px · 输入框 44px 高 · 遮罩 44% 深色 + 4px 模糊<br>文件页内的「新建文件夹 / 重命名 / 删除 / 移动」均使用同一套组件</div>
+    </div>
+
+    <!-- 三个弹窗示例 -->
+    <section class="dialog-grid" aria-label="弹窗示例">
+      <div class="dialog-stage s1">
+        <span class="stage-label"><i>01</i>新建文件夹</span>
+        <div class="modal" role="img" aria-label="新建文件夹弹窗示例">
+          <span class="icon-btn sm modal-close" aria-hidden="true"><i data-ic="x" data-size="18"></i></span>
+          <div class="modal-head">
+            <div class="modal-icon"><i data-ic="folder-plus" data-size="22"></i></div>
+            <h2 class="modal-title">新建文件夹</h2>
+            <p class="modal-desc">位置：全部文件 / 照片 / 2026 春节</p>
+          </div>
+          <div class="modal-body">
+            <label class="field-label" for="d1">文件夹名称</label>
+            <input class="input" id="d1" type="text" value="年夜饭照片">
+            <div class="input-hint"><i data-ic="info" data-size="14"></i><span>名称不能包含 \ / : * ? &quot; &lt; &gt; |</span></div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-secondary" type="button">取消</button>
+            <button class="btn btn-primary" type="button">创建</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dialog-stage s2">
+        <span class="stage-label"><i>02</i>重命名</span>
+        <div class="modal" role="img" aria-label="重命名弹窗示例">
+          <span class="icon-btn sm modal-close" aria-hidden="true"><i data-ic="x" data-size="18"></i></span>
+          <div class="modal-head">
+            <div class="modal-icon teal"><i data-ic="edit" data-size="22"></i></div>
+            <h2 class="modal-title">重命名</h2>
+            <p class="modal-desc">修改文件名称，扩展名保持不变。</p>
+          </div>
+          <div class="modal-body">
+            <label class="field-label" for="d2">新名称</label>
+            <input class="input" id="d2" type="text" value="IMG_2043">
+            <div class="input-hint"><i data-ic="info" data-size="14"></i><span>扩展名 .HEIC 将自动保留</span></div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-secondary" type="button">取消</button>
+            <button class="btn btn-primary" type="button">保存</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dialog-stage s3">
+        <span class="stage-label"><i>03</i>删除确认</span>
+        <div class="modal" role="img" aria-label="删除确认弹窗示例">
+          <span class="icon-btn sm modal-close" aria-hidden="true"><i data-ic="x" data-size="18"></i></span>
+          <div class="modal-head">
+            <div class="modal-icon danger"><i data-ic="trash" data-size="22"></i></div>
+            <h2 class="modal-title">删除“会议纪要.txt”？</h2>
+            <p class="modal-desc">删除后，无法恢复。请确认是否继续。</p>
+          </div>
+          <div class="modal-body">
+            <div class="modal-note">
+              <i data-ic="alert-triangle" data-size="17"></i>
+              <span>文件将从存储电脑上彻底删除，其他设备也会同步移除，此操作不可撤销。</span>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-secondary" type="button">取消</button>
+            <button class="btn btn-danger" type="button">删除文件</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 操作反馈 -->
+    <section class="feedback-row" aria-label="操作反馈">
+      <div class="feedback-card">
+        <div class="fc-icon-tile" style="background:var(--success-50);color:#12A150"><i data-ic="check-circle" data-size="22"></i></div>
+        <div>
+          <div class="fc-label">轻提示 TOAST · 复制成功</div>
+          <div class="fc-toast"><i data-ic="check-circle" data-size="17" data-cls="ok"></i>已复制到剪贴板</div>
+        </div>
+      </div>
+
+      <div class="feedback-card">
+        <div class="fc-icon-tile" style="background:var(--danger-50);color:#D92D20"><i data-ic="trash" data-size="22"></i></div>
+        <div>
+          <div class="fc-label">删除完成 · 提供撤销入口</div>
+          <div class="fc-toast danger"><i data-ic="check-circle" data-size="17"></i>已删除「会议纪要.txt」<span class="fc-undo">撤销</span></div>
+        </div>
+      </div>
+
+      <div class="feedback-card">
+        <div class="fc-icon-tile" style="background:#1A2148;color:#fff"><i data-ic="video" data-size="21"></i></div>
+        <div class="fc-upload">
+          <div class="fc-label">上传进度 · 浮层 / 手机端共用</div>
+          <div class="fu-name">VID_20260115.mp4 <span>42%</span></div>
+          <div class="fu-status">42% · 3.2 MB/s · 1.24 GB / 2.96 GB</div>
+          <div class="up-bar"><div class="up-fill" style="width:42%"></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

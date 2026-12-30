@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <title>文件管理 · 手机端 — FileNet UI 原型</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="assets/icons.js" defer></script>
+  <script src="assets/art.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body class="m-body" data-page="files-mobile">
+  <div class="phone-shell">
+    <div class="m-app">
+      <div class="m-scroll">
+        <!-- 顶部：标题 / 面包屑 / 搜索 -->
+        <header class="m-header">
+          <div class="m-title-row">
+            <div class="m-title-left">
+              <i data-logo="30"></i>
+              <h1 class="m-h1">文件</h1>
+            </div>
+            <div class="m-title-actions">
+              <button class="m-icon-btn" type="button" aria-label="设置" data-demo="设置面板不在本轮设计范围"><i data-ic="sliders" data-size="22"></i></button>
+            </div>
+          </div>
+          <nav class="m-crumb" aria-label="面包屑">
+            <a href="files-mobile.html">全部文件</a>
+            <i data-ic="chevron-right" data-size="15" data-cls="sep"></i>
+            <a href="#" data-demo="原型演示：返回「照片」">照片</a>
+            <i data-ic="chevron-right" data-size="15" data-cls="sep"></i>
+            <span class="cur">2026 春节</span>
+          </nav>
+          <div class="m-search" id="mSearchBox">
+            <i data-ic="search" data-size="19"></i>
+            <input id="mSearchInput" type="search" placeholder="搜索当前文件夹" autocomplete="off" enterkeyhint="search" aria-label="搜索当前文件夹">
+            <button class="m-search-clear" id="mSearchClear" type="button" aria-label="清空搜索"><i data-ic="x" data-size="18"></i></button>
+          </div>
+        </header>
+
+        <main class="m-content">
+          <!-- 文件夹 -->
+          <section id="mFolderSection" aria-label="文件夹">
+            <div class="m-section-head">
+              <h2 class="m-section-title">文件夹 <span>2</span></h2>
+              <button class="m-section-link" type="button" data-demo="原型演示：新建文件夹"><i data-ic="folder-plus" data-size="18"></i>新建</button>
+            </div>
+            <div class="m-folder-grid" id="mFolders"></div>
+          </section>
+
+          <!-- 文件 -->
+          <section id="mFileSection" aria-label="文件" style="margin-top:18px">
+            <div class="m-section-head">
+              <h2 class="m-section-title">照片与文件 <span>6</span></h2>
+              <span style="font-size:14px;color:var(--faint)">最近修改</span>
+            </div>
+            <div class="m-file-grid" id="mFiles"></div>
+          </section>
+
+          <div class="m-empty" id="mFilesEmpty" hidden></div>
+        </main>
+      </div>
+
+      <!-- 悬浮上传按钮 -->
+      <button class="m-fab" type="button" id="mFab" aria-label="上传文件"><i data-ic="upload" data-size="22"></i><span>上传</span></button>
+
+      <!-- 上传进度条 -->
+      <div class="m-upload-bar" id="mUploadBar" hidden>
+        <div class="m-upload-ic"><i data-ic="video" data-size="18"></i></div>
+        <div class="m-upload-info">
+          <div class="m-upload-name" id="mUploadName">VID_20260115.mp4</div>
+          <div class="m-upload-status" id="mUploadStatus"><b>42% · 3.2 MB/s</b> · 1.24 GB / 2.96 GB</div>
+          <div class="up-bar"><div class="up-fill" id="mUploadFill" style="width:42%"></div></div>
+        </div>
+        <button class="m-upload-close" type="button" id="mUploadClose" aria-label="取消上传"><i data-ic="x" data-size="20"></i></button>
+      </div>
+
+      <!-- 底部导航 -->
+      <nav class="m-nav" aria-label="底部导航">
+        <a class="m-nav-item active" href="files-mobile.html" aria-current="page">
+          <i data-ic="folder-open" data-size="24"></i>
+          <span>文件</span>
+        </a>
+        <a class="m-nav-item" href="clipboard-mobile.html">
+          <span style="position:relative;display:inline-flex">
+            <i data-ic="clipboard" data-size="24"></i>
+            <span style="position:absolute;top:-6px;right:-13px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:#1D6FF2;color:#fff;font-size:14px;font-weight:700;line-height:22px;text-align:center;box-shadow:0 0 0 2px #fff">6</span>
+          </span>
+          <span>剪贴板</span>
+        </a>
+      </nav>
+
+      <!-- 底部弹层挂载点 -->
+      <div id="mSheetHost"></div>
+      <input type="file" id="albumInput" accept="image/*,video/*" multiple hidden>
+      <input type="file" id="fileInput" multiple hidden>
+    </div>
+  </div>
+</body>
+</html>

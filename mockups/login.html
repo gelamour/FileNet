@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 — FileNet UI 原型</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="assets/icons.js" defer></script>
+  <script src="assets/art.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body data-page="login">
+  <div class="login-page">
+    <!-- 左侧品牌视觉 -->
+    <section class="login-visual" aria-label="FileNet 私有网盘介绍">
+      <div class="lv-inner">
+        <div class="lv-top">
+          <div class="lv-brand">
+            <i data-logo="38"></i>
+            <span class="brand-name">FileNet</span>
+          </div>
+          <span class="lv-badge"><i data-ic="shield" data-size="14"></i>Tailscale 内网 · 仅自己可见</span>
+        </div>
+
+        <div class="lv-hero">
+          <div class="lv-eyebrow"><i data-ic="sparkles" data-size="15"></i>PRIVATE CLOUD · 只属于你的网盘</div>
+          <h1 class="lv-title">你的文件，<br>只在自己的<span>设备之间</span>流动。</h1>
+          <p class="lv-desc">一台长期开机的电脑存文件，其余四台设备通过浏览器随取随用。没有注册、没有多租户，也不经过任何第三方云盘。</p>
+          <div class="lv-points">
+            <div class="lv-point"><span class="lp-ic"><i data-ic="hard-drive" data-size="17"></i></span><span>文件集中存放在书房的存储主机上</span></div>
+            <div class="lv-point"><span class="lp-ic"><i data-ic="wifi" data-size="17"></i></span><span>通过 Tailscale 组网，每台设备一个固定内网地址</span></div>
+            <div class="lv-point"><span class="lp-ic"><i data-ic="clipboard" data-size="17"></i></span><span>文件与文字在五台设备之间随手流转</span></div>
+          </div>
+        </div>
+
+        <div class="lv-network">
+          <div class="lv-net-head">
+            <span class="lv-net-title">你的 5 台设备 · 私有网络</span>
+            <span class="lv-net-state"><span class="dot online"></span>全部在线</span>
+          </div>
+          <div class="lv-net-map">
+            <svg class="lv-net-lines" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
+              <g fill="none" stroke="rgba(160,205,255,.4)" stroke-width="1.3" stroke-dasharray="3 5">
+                <path d="M200 36 L74 30"/><path d="M200 36 L326 30"/><path d="M200 86 L74 92"/><path d="M200 86 L326 92"/>
+              </g>
+            </svg>
+            <div class="net-hub">
+              <span class="nh-ic"><i data-ic="hard-drive" data-size="20"></i></span>
+              <b>书房主机</b>
+              <small><span class="dot online"></span>存储主机 · 在线</small>
+            </div>
+            <div class="net-node n1"><i data-ic="smartphone" data-size="17" data-cls="nn-ic"></i><span>iPhone<small>相册备份</small></span></div>
+            <div class="net-node n2"><i data-ic="laptop" data-size="17" data-cls="nn-ic"></i><span>公司电脑<small>工作资料</small></span></div>
+            <div class="net-node n3"><i data-ic="tablet" data-size="17" data-cls="nn-ic"></i><span>iPad<small>随时查看</small></span></div>
+            <div class="net-node n4"><i data-ic="monitor" data-size="17" data-cls="nn-ic"></i><span>家庭电脑<small>同步下载</small></span></div>
+          </div>
+        </div>
+
+        <div class="lv-foot">
+          <span>FileNet · 个人私有网盘</span>
+          <span>不暴露公网 · 数据只存在你的设备上</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧登录表单 -->
+    <section class="login-panel">
+      <a class="login-top-link" href="index.html"><i data-ic="arrow-left" data-size="15"></i>返回设计稿总览</a>
+      <div class="login-box">
+        <span class="login-eyebrow"><i data-ic="lock" data-size="14"></i>安全访问</span>
+        <h1 class="login-title">欢迎回来</h1>
+        <p class="login-sub">输入访问口令，进入你的私有云盘。</p>
+
+        <form class="login-form" id="loginForm" novalidate>
+          <label class="login-label" for="password">
+            <span>访问口令</span>
+            <span style="font-weight:500;color:var(--faint);font-size:12.5px">忘记口令？请在存储主机查看</span>
+          </label>
+          <div class="password-field" id="pwField">
+            <i data-ic="lock" data-size="19"></i>
+            <input id="password" name="password" type="password" value="filenet2026" placeholder="请输入访问口令" autocomplete="current-password" aria-describedby="pwError">
+            <button class="pw-toggle" type="button" id="pwToggle" aria-label="显示口令"><i data-ic="eye" data-size="20"></i></button>
+          </div>
+          <div class="pw-error" id="pwError" hidden><i data-ic="alert-triangle" data-size="15"></i><span>口令不正确，请重新输入。</span></div>
+
+          <div class="remember-row">
+            <label class="checkbox">
+              <input type="checkbox" name="remember" checked>
+              <span class="box"><i data-ic="check" data-size="13"></i></span>
+              <span>记住这台设备</span>
+            </label>
+            <span class="remember-hint">30 天内免输口令</span>
+          </div>
+
+          <button class="btn btn-primary login-submit" type="submit" id="loginSubmit">
+            <span id="loginSubmitLabel">进入 FileNet</span>
+            <i data-ic="arrow-right" data-size="18"></i>
+          </button>
+        </form>
+
+        <div class="login-device">
+          <i data-ic="monitor" data-size="18"></i>
+          <span>当前设备：<b>书房主机</b></span>
+          <span class="ld-state"><span class="dot online"></span>连接安全</span>
+        </div>
+
+        <div class="login-foot">
+          仅限已加入 Tailscale 的设备访问 · 口令只保存在你的存储主机上<br>
+          这是静态设计稿，<a href="index.html">查看全部页面与截图</a>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

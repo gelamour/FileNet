@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <title>共享剪贴板 · 手机端 — FileNet UI 原型</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="assets/icons.js" defer></script>
+  <script src="assets/art.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body class="m-body" data-page="clipboard-mobile">
+  <div class="phone-shell">
+    <div class="m-app">
+      <div class="m-scroll">
+        <header class="m-clip-header">
+          <div class="m-clip-head-row">
+            <div class="m-title-left">
+              <i data-logo="30"></i>
+              <h1 class="m-h1">剪贴板</h1>
+            </div>
+            <div class="m-device-pill"><span class="dot online"></span><i data-ic="monitor" data-size="16"></i>书房主机</div>
+          </div>
+          <p class="m-clip-sub">在任意设备发送文字，其他设备立刻可见。</p>
+        </header>
+
+        <main class="m-clip-content">
+          <!-- 输入区 -->
+          <section class="m-composer" aria-label="发送文字到剪贴板">
+            <textarea id="mClipInput" maxlength="5000" placeholder="粘贴或输入要发送的文字…" aria-label="剪贴板内容"></textarea>
+            <div class="m-composer-foot">
+              <button class="m-paste" type="button" id="mPaste"><i data-ic="paste" data-size="18"></i>粘贴</button>
+              <button class="m-send-btn" type="button" id="mSend"><i data-ic="send" data-size="18"></i>发送</button>
+            </div>
+          </section>
+
+          <!-- 保留规则 -->
+          <div class="m-clip-tip">
+            <i data-ic="info" data-size="17"></i>
+            <span><b style="font-weight:600">内容保留 24 小时，最多 50 条</b>，过期或超出后自动清除最早的内容。</span>
+          </div>
+
+          <!-- 最近内容 -->
+          <div class="m-clip-head">
+            <h2>最近内容 <span id="mClipCount">6 条</span></h2>
+            <button class="m-clear-all" type="button" id="mClipClear"><i data-ic="trash" data-size="16"></i>清空全部</button>
+          </div>
+
+          <div class="m-clip-list" id="mClipList" aria-live="polite"></div>
+
+          <!-- 空状态 -->
+          <div class="m-empty" id="mClipEmpty" hidden>
+            <svg class="m-empty-art" viewBox="0 0 160 124" width="150" height="116" aria-hidden="true">
+              <defs><linearGradient id="mce-a" x1="30" y1="16" x2="130" y2="112" gradientUnits="userSpaceOnUse"><stop stop-color="#3B8CFF"/><stop offset="1" stop-color="#2CC0C6"/></linearGradient></defs>
+              <ellipse cx="80" cy="110" rx="56" ry="9" fill="#DDE5F0" opacity="0.7"/>
+              <circle cx="80" cy="62" r="48" fill="#EEF4FF"/>
+              <rect x="44" y="26" width="72" height="78" rx="13" fill="#fff" stroke="#D6E2F5" stroke-width="2"/>
+              <rect x="64" y="16" width="32" height="18" rx="8" fill="url(#mce-a)"/>
+              <rect x="58" y="52" width="44" height="6" rx="3" fill="#DCE6F4"/><rect x="58" y="66" width="32" height="6" rx="3" fill="#E8EEF7"/><rect x="58" y="80" width="24" height="6" rx="3" fill="#E8EEF7"/>
+              <g fill="#2E7EF7"><circle cx="128" cy="38" r="13"/><path d="M128 32v12M122 38h12" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></g>
+              <path d="M30 54l2.6 5.4 5.4 2.6-5.4 2.6-2.6 5.4-2.6-5.4-5.4-2.6 5.4-2.6z" fill="#7DB0FF" opacity="0.85"/>
+            </svg>
+            <h3>剪贴板里还没有内容</h3>
+            <p>在上方输入或粘贴一段文字并点击“发送”，其他设备打开剪贴板就会立刻看到。</p>
+          </div>
+        </main>
+      </div>
+
+      <!-- 底部导航 -->
+      <nav class="m-nav" aria-label="底部导航">
+        <a class="m-nav-item" href="files-mobile.html">
+          <i data-ic="folder-open" data-size="24"></i>
+          <span>文件</span>
+        </a>
+        <a class="m-nav-item active" href="clipboard-mobile.html" aria-current="page">
+          <span style="position:relative;display:inline-flex">
+            <i data-ic="clipboard" data-size="24"></i>
+            <span id="mNavBadge" style="position:absolute;top:-6px;right:-13px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:#1D6FF2;color:#fff;font-size:14px;font-weight:700;line-height:22px;text-align:center;box-shadow:0 0 0 2px #fff">6</span>
+          </span>
+          <span>剪贴板</span>
+        </a>
+      </nav>
+
+      <div id="mSheetHost"></div>
+    </div>
+  </div>
+</body>
+</html>

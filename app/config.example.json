@@ -1,0 +1,11 @@
+{
+  "storageRoot": "./data",
+  "passwordHash": "",
+  "sessionSecret": "",
+  "port": 3890,
+  "bindMode": "tailscale-local",
+  "clipboardTtlHours": 24,
+  "clipboardMaxItems": 50,
+  "autoReadClipboard": true,
+  "thumbnailsEnabled": true
+}

@@ -1,0 +1,21 @@
+# Personal runtime config, credentials, and session secrets
+app/config.json
+config.json
+
+# Runtime state (clipboard history, temp file metadata, thumbnail cache)
+app/state/
+state/
+
+# Stored user files and internal temp transfer directory
+app/data/
+data/
+**/.filenet-temp/
+**/.filenet-tmp-*
+**/.filenet-probe-*
+
+# Dependencies / logs / OS junk
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

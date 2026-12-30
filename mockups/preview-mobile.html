@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070B16">
+  <title>图片预览 · 手机端 — FileNet UI 原型</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="assets/icons.js" defer></script>
+  <script src="assets/art.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body class="m-body" data-page="preview-mobile">
+  <div class="phone-shell">
+    <div class="m-pv">
+      <header class="m-pv-top">
+        <a class="m-pv-btn" href="files-mobile.html" aria-label="关闭预览"><i data-ic="chevron-left" data-size="22"></i></a>
+        <div class="m-pv-title">
+          <b id="mpvName">IMG_2043.HEIC</b>
+          <span id="mpvIndex" class="tnum">1 / 12</span>
+        </div>
+        <button class="m-pv-btn" type="button" aria-label="更多操作"><i data-ic="more-horizontal" data-size="22"></i></button>
+      </header>
+
+      <main class="m-pv-stage">
+        <button class="m-pv-nav prev" type="button" id="mpvPrev" aria-label="上一张"><i data-ic="chevron-left" data-size="21"></i></button>
+        <div class="m-pv-hero" id="mpvHero"></div>
+        <button class="m-pv-nav next" type="button" id="mpvNext" aria-label="下一张"><i data-ic="chevron-right" data-size="21"></i></button>
+      </main>
+
+      <div class="m-pv-meta" id="mpvMeta">HEIC 图片 · 4.8 MB · 4032 × 3024</div>
+      <div class="m-pv-strip" id="mpvStrip" aria-label="缩略图"></div>
+
+      <div class="m-pv-actions">
+        <button class="m-pv-action" type="button" data-mpv-act="download"><i data-ic="download" data-size="19"></i>下载</button>
+        <button class="m-pv-action" type="button" data-mpv-act="share"><i data-ic="share" data-size="19"></i>分享</button>
+        <button class="m-pv-action danger" type="button" data-mpv-act="delete"><i data-ic="trash" data-size="19"></i>删除</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

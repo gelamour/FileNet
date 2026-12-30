@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#EEF4FF">
+  <title>登录 · 手机端 — FileNet UI 原型</title>
+  <link rel="stylesheet" href="assets/styles.css">
+  <script src="assets/icons.js" defer></script>
+  <script src="assets/art.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body class="m-body" data-page="login-mobile">
+  <div class="phone-shell">
+    <div class="m-login">
+      <div class="m-login-inner">
+        <div class="m-login-top">
+          <div class="m-login-brand">
+            <i data-logo="32"></i>
+            <span class="brand-name">FileNet</span>
+          </div>
+          <a href="index.html"><i data-ic="arrow-left" data-size="15"></i>总览</a>
+        </div>
+
+        <div class="m-login-hero">
+          <div class="m-login-mark"><i data-logo="58"></i></div>
+          <h1>欢迎回来</h1>
+          <p>输入访问口令，进入只属于你的私有云盘。</p>
+        </div>
+
+        <form class="m-login-card" id="loginForm" novalidate>
+          <label class="m-login-label" for="password">访问口令</label>
+          <div class="m-password-field" id="pwField">
+            <i data-ic="lock" data-size="19"></i>
+            <input id="password" type="password" value="filenet2026" placeholder="请输入访问口令" autocomplete="current-password" aria-describedby="pwError">
+            <button class="pw-toggle" type="button" id="pwToggle" aria-label="显示口令"><i data-ic="eye" data-size="21"></i></button>
+          </div>
+          <div class="pw-error" id="pwError" hidden><i data-ic="alert-triangle" data-size="15"></i><span>口令不正确，请重新输入。</span></div>
+
+          <div class="m-remember-row">
+            <label class="checkbox">
+              <input type="checkbox" checked>
+              <span class="box"><i data-ic="check" data-size="14"></i></span>
+              <span>记住这台设备</span>
+            </label>
+            <span class="rem-hint">30 天内免输</span>
+          </div>
+
+          <button class="btn btn-primary m-login-submit" type="submit" id="loginSubmit">
+            <span id="loginSubmitLabel">进入 FileNet</span>
+            <i data-ic="arrow-right" data-size="19"></i>
+          </button>
+
+          <div class="m-login-device">
+            <i data-ic="monitor" data-size="18"></i>
+            <span>当前设备：<b>书房主机</b></span>
+            <span class="ld-state"><span class="dot online"></span>连接安全</span>
+          </div>
+        </form>
+
+        <div class="m-login-features">
+          <span class="m-login-feature"><i data-ic="shield" data-size="15"></i>Tailscale 内网</span>
+          <span class="m-login-feature"><i data-ic="smartphone" data-size="15"></i>仅 5 台设备</span>
+          <span class="m-login-feature"><i data-ic="lock" data-size="15"></i>数据不出内网</span>
+        </div>
+        <div class="m-login-foot">仅限已加入 Tailscale 的设备访问<br>数据只保存在你的存储主机上</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
