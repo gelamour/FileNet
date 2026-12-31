@@ -1,5 +1,5 @@
-/* FileNet · Inline SVG Icon Library ("静谧书房 · Calm Vault")
-   Unified 1.75px–1.9px stroke weight, zero external dependencies, zero emoji. */
+/* FileNet · Inline SVG Icon Library ("鼠尾草绿 · 米白")
+   Unified stroke weight, zero external dependencies, zero emoji. */
 (function () {
   'use strict';
 
@@ -15,11 +15,11 @@
   }
 
   const ICONS = {
+    // Brand mark: green rounded square + white leaf line-art (follows theme tokens)
+    leaf: (s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 3C7 2 1 7 5 16s16 4 14-13ZM5 20 16 7"/></svg>`,
     logo: (size = 28) => `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <rect width="32" height="32" rx="9" fill="var(--accent)"/>
-      <rect x="7" y="8" width="11" height="16" rx="3" fill="var(--accent-fg)" fill-opacity="0.96"/>
-      <rect x="15.5" y="13.5" width="9.5" height="10.5" rx="2.6" fill="var(--accent-fg)" fill-opacity="0.45"/>
-      <circle cx="22.5" cy="10.5" r="2.6" fill="#F5B041"/>
+      <rect width="32" height="32" rx="9.8" fill="var(--logo-bg)"/>
+      <g transform="translate(5.5 5.5) scale(0.875)" fill="none" stroke="var(--logo-fg)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 3C7 2 1 7 5 16s16 4 14-13ZM5 20 16 7"/></g>
     </svg>`,
     sun: (s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`,
     moon: (s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>`,

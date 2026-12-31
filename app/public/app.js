@@ -152,9 +152,12 @@
     pwVisible: false,
     loginError: '',
     loginRemember: true,
+    pwDraft: '',
     setupError: '',
     setupRoot: '',
     setupBindMode: 'tailscale-local',
+    setupPw1: '',
+    setupPw2: '',
     submitting: false,
     // Overlays / Modals
     dragging: false,
@@ -1000,8 +1003,8 @@
       return `<button class="mob-icon-btn" data-action="cycle-theme" aria-label="切换外观模式（当前：${label}）" title="外观模式：${label}">${icon}<span>${label}</span></button>`;
     }
     return `<div class="theme-seg" role="group" aria-label="外观模式">
-      <button type="button" class="theme-seg-btn ${state.themePref === 'light' ? 'active' : ''}" data-theme-set="light" title="浅色 · 晨光白">${I.sun(13)}<span>浅色</span></button>
-      <button type="button" class="theme-seg-btn ${state.themePref === 'dark' ? 'active' : ''}" data-theme-set="dark" title="深色 · 静夜墨">${I.moon(13)}<span>深色</span></button>
+      <button type="button" class="theme-seg-btn ${state.themePref === 'light' ? 'active' : ''}" data-theme-set="light" title="浅色 · 鼠尾草绿">${I.sun(13)}<span>浅色</span></button>
+      <button type="button" class="theme-seg-btn ${state.themePref === 'dark' ? 'active' : ''}" data-theme-set="dark" title="深色 · 松墨绿">${I.moon(13)}<span>深色</span></button>
       <button type="button" class="theme-seg-btn ${state.themePref === 'system' ? 'active' : ''}" data-theme-set="system" title="跟随系统">${I.auto(13)}<span>系统</span></button>
     </div>`;
   }
@@ -1065,42 +1068,16 @@
   }
 
   function renderVisualPanel(subtitleBadge) {
-    return `<section class="login-visual">
-      <div class="lv-top">
-        <div class="lv-brand">${I.logo(32)}<span>FileNet</span></div>
-        <div class="lv-pill">${I.shield(14)}<span>${esc(subtitleBadge)}</span></div>
+    return `<section class="login-art" aria-hidden="true">
+      <div class="login-art-top">
+        <div class="login-art-brand">${I.logo(36)}<span>FileNet</span></div>
+        <span class="login-art-pill">${I.shield(13)}<span>${esc(subtitleBadge)}</span></span>
       </div>
-
-      <div class="lv-hero">
-        <div class="lv-eyebrow">私有存储空间 · 零第三方中转</div>
-        <h1>你的文件，<br/>只在<span>自己的设备</span>之间流动。</h1>
-        <p>一台长期开机的存储主机集中保存照片、视频与重要文档，手机、平板与电脑打开浏览器即可随取随传。</p>
-      </div>
-
-      <div class="net-card">
-        <div class="net-head">
-          <span><strong>私有网络</strong> · 跨设备直连</span>
-          <span class="net-online"><span class="dot-online"></span>安全隔离</span>
-        </div>
-        <div class="net-grid">
-          <div class="net-col">
-            <div class="net-node">${I.phone(17)}<div><div class="net-node-name">iPhone</div><div class="net-node-sub">相册照片随手传</div></div></div>
-            <div class="net-node">${I.tablet(17)}<div><div class="net-node-name">iPad</div><div class="net-node-sub">大屏随时浏览</div></div></div>
-          </div>
-          <div class="net-hub">
-            <div class="net-hub-icon">${I.server(20)}</div>
-            <div class="net-node-name">存储主机</div>
-            <div class="net-hub-sub">本地硬盘直存<br/>数据完全自控</div>
-          </div>
-          <div class="net-col">
-            <div class="net-node">${I.laptop(17)}<div><div class="net-node-name">电脑端</div><div class="net-node-sub">拖拽上传与整理</div></div></div>
-            <div class="net-node">${I.phone(17)}<div><div class="net-node-name">安卓手机</div><div class="net-node-sub">文件与文字互传</div></div></div>
-          </div>
-        </div>
-        <div class="lv-foot">
-          <span>FileNet · 我的私有网盘</span>
-          <span>不暴露公网 · 数据保存在你的主机上</span>
-        </div>
+      <div class="orbit"></div>
+      <div class="vault">${I.folder(95)}</div>
+      <div class="login-art-caption">
+        <h1>属于你的文件。<br/>安放在自己的地方。</h1>
+        <p>照片、生活和那些值得留存的片刻，<br/>都在你的私有空间里。</p>
       </div>
     </section>`;
   }
@@ -1113,9 +1090,8 @@
     const port = state.status?.port || 3890;
 
     const rightContent = !isLoopback
-      ? `<div class="login-box">
-          <div class="login-kicker">${I.shield(13)}<span>安全限制</span></div>
-          <h2>请先在存储主机上完成初始化</h2>
+      ? `<div class="login-inner login-inner-wide">
+          <h1>请先在存储主机上完成初始化</h1>
           <p class="login-sub">为保障首次配置安全，存储目录与访问口令仅允许在存储主机本机设置。</p>
           <div class="setup-blocked-box">
             <div>请在运行 FileNet 的存储主机上打开浏览器，访问以下地址完成初始化：</div>
@@ -1126,9 +1102,9 @@
             <button class="btn btn-primary btn-lg" style="width:100%" data-action="retry-status">${I.refresh(16)}<span>已完成初始化，刷新检查</span></button>
           </div>
         </div>`
-      : `<div class="login-box">
-          <div class="login-kicker">${I.sliders(13)}<span>首次启动初始化</span></div>
-          <h2>配置你的 FileNet 存储主机</h2>
+      : `<div class="login-inner login-inner-wide">
+          <span class="login-kicker">${I.sliders(13)}<span>首次启动初始化</span></span>
+          <h1>配置你的 FileNet 存储主机</h1>
           <p class="login-sub">设置文件保存位置与访问口令，随后所有设备即可通过 Tailscale 访问。</p>
 
           <form class="login-form" id="setupForm" novalidate>
@@ -1140,9 +1116,9 @@
 
             <div>
               <label class="field-label" for="setupPwInput">访问口令</label>
-              <div class="pw-wrap">
+              <div class="pw-wrap has-lead">
                 <span class="pw-lead">${I.lock(17)}</span>
-                <input id="setupPwInput" class="field-input" type="${state.pwVisible ? 'text' : 'password'}" placeholder="至少 4 位字符" autocomplete="new-password" />
+                <input id="setupPwInput" class="field-input" type="${state.pwVisible ? 'text' : 'password'}" placeholder="至少 4 位字符" autocomplete="new-password" value="${esc(state.setupPw1)}" />
                 <button type="button" class="pw-eye" data-action="toggle-pw" aria-label="显示或隐藏口令">
                   ${state.pwVisible ? I.eyeOff(17) : I.eye(17)}
                 </button>
@@ -1151,9 +1127,9 @@
 
             <div>
               <label class="field-label" for="setupPw2Input">确认访问口令</label>
-              <div class="pw-wrap">
+              <div class="pw-wrap has-lead">
                 <span class="pw-lead">${I.lock(17)}</span>
-                <input id="setupPw2Input" class="field-input" type="${state.pwVisible ? 'text' : 'password'}" placeholder="再次输入访问口令" autocomplete="new-password" />
+                <input id="setupPw2Input" class="field-input" type="${state.pwVisible ? 'text' : 'password'}" placeholder="再次输入访问口令" autocomplete="new-password" value="${esc(state.setupPw2)}" />
               </div>
             </div>
 
@@ -1189,7 +1165,7 @@
     return `<div class="login-view">
       ${renderVisualPanel('首次启动 · 主机初始化')}
       <section class="login-form-side">
-        <div class="login-mobile-brand">${I.logo(26)}<span>FileNet</span></div>
+        <div class="login-mobile-brand">${I.logo(30)}<span>FileNet</span></div>
         <div class="login-corner">${themeSwitcherHtml(false)}</div>
         ${rightContent}
       </section>
@@ -1201,30 +1177,29 @@
     return `<div class="login-view">
       ${renderVisualPanel('Tailscale 内网访问')}
       <section class="login-form-side">
-        <div class="login-mobile-brand">${I.logo(26)}<span>FileNet</span></div>
+        <div class="login-mobile-brand">${I.logo(30)}<span>FileNet</span></div>
         <div class="login-corner">${themeSwitcherHtml(false)}</div>
-        <div class="login-box">
-          <div class="login-kicker">${I.lock(13)}<span>访问验证</span></div>
-          <h2>欢迎回到 FileNet</h2>
-          <p class="login-sub">我的私有网盘 · 输入访问口令即可进入。</p>
+        <div class="login-inner">
+          <h1>欢迎回来</h1>
+          <p class="login-sub">我的私有网盘，随手可达。</p>
 
           <form class="login-form" id="loginForm" novalidate>
             <div>
               <label class="field-label" for="pwInput">访问口令</label>
               <div class="pw-wrap">
-                <span class="pw-lead">${I.lock(17)}</span>
                 <input
                   id="pwInput"
                   class="field-input"
                   type="${state.pwVisible ? 'text' : 'password'}"
-                  placeholder="请输入访问口令"
+                  placeholder="输入你的访问口令"
                   autocomplete="current-password"
+                  value="${esc(state.pwDraft)}"
                 />
                 <button type="button" class="pw-eye" data-action="toggle-pw" aria-label="${state.pwVisible ? '隐藏口令' : '显示口令'}">
-                  ${state.pwVisible ? I.eyeOff(17) : I.eye(17)}
+                  ${state.pwVisible ? I.eyeOff(18) : I.eye(18)}
                 </button>
               </div>
-              <div class="form-error">${esc(state.loginError)}</div>
+              <div class="form-error" role="alert">${esc(state.loginError)}</div>
             </div>
 
             <label class="check-row">
@@ -1232,9 +1207,9 @@
               <span>记住这台设备（30 天免重复输入口令）</span>
             </label>
 
-            <button type="submit" class="btn btn-primary btn-lg" ${state.submitting ? 'disabled' : ''}>
+            <button type="submit" class="btn btn-primary btn-login" ${state.submitting ? 'disabled' : ''}>
               <span>${state.submitting ? '正在验证…' : '进入'}</span>
-              ${I.arrowRight(17)}
+              ${I.chevRight(17)}
             </button>
 
             <div class="login-device-bar">
@@ -1243,7 +1218,7 @@
             </div>
           </form>
 
-          <p class="login-note">仅限本人设备使用 · Tailscale 内网访问</p>
+          <div class="privacy">${I.lock(14)}<span>仅限本人设备使用 · Tailscale 内网访问</span></div>
         </div>
       </section>
     </div>`;
@@ -1505,9 +1480,13 @@
       : `<strong>${esc(state.deviceName)}</strong>
          <button type="button" class="clip-dev-edit-btn" data-action="edit-device-name">修改</button>`;
 
+    const metaBase = (c) => `<span class="clip-src">${deviceIcon(c.device, 13)}<span>${esc(c.device)}</span></span>
+      <span class="clip-meta-sep">·</span>
+      <span class="clip-time">${esc(formatRelativeTime(c.createdAt))}</span>`;
+
     const listHtml =
       state.clips.length === 0
-        ? `<div class="file-panel">
+        ? `<div class="clip-empty-panel">
             <div class="empty-state">
               ${I.emptyClip()}
               <h3>剪贴板是空的</h3>
@@ -1519,45 +1498,44 @@
               .map((c) => {
                 const copied = state.copiedClipId === c.id;
                 if (c.kind === 'image') {
-                  return `<div class="clip-card">
+                  return `<article class="clip-card">
                     <div class="clip-body">
                       <div class="clip-img-wrap" data-clip-preview="${esc(c.id)}" data-clip-img-lp="${esc(c.id)}" title="点击查看大图 · 长按或右键弹出菜单">
                         <img class="clip-img-thumb" src="${esc(clipImageUrl(c.id, false))}" alt="${esc(c.name || '剪贴板图片')}" draggable="false" />
                       </div>
                       ${c.text ? `<div class="clip-img-caption">${esc(c.text)}</div>` : ''}
-                      <div class="clip-meta">
-                        <span class="clip-src">${deviceIcon(c.device, 13)}<span>${esc(c.device)}</span></span>
-                        <span>${esc(formatBytes(c.size))}</span>
-                        <span>${esc(formatRelativeTime(c.createdAt))}</span>
-                      </div>
                     </div>
-                    <div class="clip-card-acts">
-                      <button class="copy-btn ${copied ? 'copied' : ''}" data-copy-clip="${esc(c.id)}">
-                        ${copied ? I.check(15) : I.copy(15)}
-                        <span>${copied ? '已复制' : '复制'}</span>
-                      </button>
-                      <button class="icon-btn" data-ocr-clip="${esc(c.id)}" title="识别文字（Umi-OCR）" aria-label="识别文字">${I.scanText(16)}</button>
-                      <a class="icon-btn" href="${esc(clipImageUrl(c.id, true))}" download="${esc(c.name || 'image.png')}" title="下载图片" aria-label="下载">${I.download(16)}</a>
-                      <button class="icon-btn danger" data-del-clip="${esc(c.id)}" title="删除这条记录" aria-label="删除">${I.x(16)}</button>
+                    <div class="clip-meta">
+                      ${metaBase(c)}
+                      <span class="clip-meta-sep">·</span>
+                      <span class="clip-time">${esc(formatBytes(c.size))}</span>
+                      <span class="clip-card-acts">
+                        <button class="copy-btn ${copied ? 'copied' : ''}" data-copy-clip="${esc(c.id)}">
+                          ${copied ? I.check(14) : I.copy(14)}
+                          <span>${copied ? '已复制' : '复制'}</span>
+                        </button>
+                        <button class="icon-btn" data-ocr-clip="${esc(c.id)}" title="识别文字（Umi-OCR）" aria-label="识别文字">${I.scanText(15)}</button>
+                        <a class="icon-btn" href="${esc(clipImageUrl(c.id, true))}" download="${esc(c.name || 'image.png')}" title="下载图片" aria-label="下载">${I.download(15)}</a>
+                        <button class="icon-btn danger" data-del-clip="${esc(c.id)}" title="删除这条记录" aria-label="删除">${I.x(15)}</button>
+                      </span>
                     </div>
-                  </div>`;
+                  </article>`;
                 }
-                return `<div class="clip-card">
+                return `<article class="clip-card">
                   <div class="clip-body">
                     <div class="clip-text ${c.isUrl ? 'is-url' : ''}">${esc(c.text)}</div>
-                    <div class="clip-meta">
-                      <span class="clip-src">${deviceIcon(c.device, 13)}<span>${esc(c.device)}</span></span>
-                      <span>${esc(formatRelativeTime(c.createdAt))}</span>
-                    </div>
                   </div>
-                  <div class="clip-card-acts">
-                    <button class="copy-btn ${copied ? 'copied' : ''}" data-copy-clip="${esc(c.id)}">
-                      ${copied ? I.check(15) : I.copy(15)}
-                      <span>${copied ? '已复制' : '复制'}</span>
-                    </button>
-                    <button class="icon-btn danger" data-del-clip="${esc(c.id)}" title="删除这条记录" aria-label="删除">${I.x(16)}</button>
+                  <div class="clip-meta">
+                    ${metaBase(c)}
+                    <span class="clip-card-acts">
+                      <button class="copy-btn ${copied ? 'copied' : ''}" data-copy-clip="${esc(c.id)}">
+                        ${copied ? I.check(14) : I.copy(14)}
+                        <span>${copied ? '已复制' : '复制'}</span>
+                      </button>
+                      <button class="icon-btn danger" data-del-clip="${esc(c.id)}" title="删除这条记录" aria-label="删除">${I.x(15)}</button>
+                    </span>
                   </div>
-                </div>`;
+                </article>`;
               })
               .join('')}
           </div>`;
@@ -1576,11 +1554,11 @@
     return `<section class="desk-main">
       <div class="desk-header">
         <div>
-          <div class="crumb"><strong>共享剪贴板</strong></div>
+          <div class="eyebrow">设备之间，自在流转</div>
           <div class="page-title-row">
             <h1 class="page-title">共享剪贴板</h1>
-            <span class="count-chip">${state.clips.length} / ${state.clipMaxItems} 条</span>
           </div>
+          <p class="page-sub">复制在这台，接着用在那台。</p>
         </div>
         <div class="desk-actions">
           <button class="btn btn-secondary" data-tab="files">${I.folder(16)}<span>我的文件</span></button>
@@ -1588,41 +1566,45 @@
         </div>
       </div>
 
-      <div class="clip-composer">
-        <textarea id="clipTextarea" class="clip-textarea" maxlength="${MAX_CLIP_CHARS}" placeholder="输入文字、按 Ctrl+V 直接粘贴截图/图片，发送到所有设备">${esc(state.clipDraft)}</textarea>
-        ${stagedImgHtml}
-        <div class="clip-composer-foot">
-          <span class="clip-dev-tag">
-            ${deviceIcon(state.deviceName, 14)}
-            <span>当前设备：</span>
-            ${devEditHtml}
-            <button type="button" class="clip-img-pick-btn" data-action="pick-clip-img">${I.image(14)}<span>图片</span></button>
-            <span>· Ctrl + Enter 发送</span>
-          </span>
-          <div style="display:flex;align-items:center;">
-            <span class="clip-char ${state.clipDraft.length > MAX_CLIP_CHARS ? 'over' : ''}" id="clipCharCount">${state.clipDraft.length} / ${MAX_CLIP_CHARS} 字</span>
-            <button class="btn btn-primary" data-action="send-clip" ${state.submitting ? 'disabled' : ''}>${I.send(15)}<span>${state.submitting ? '发送中…' : '发送'}</span></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="clip-rules-bar">
-        <div class="clip-rules-left">
-          ${I.info(16)}
-          <span>内容保留 ${state.clipTtlHours} 小时，最多保留 ${state.clipMaxItems} 条</span>
-        </div>
-        <div class="clip-rules-right">
+      <div class="clip-rule">
+        <span class="clip-rule-text">${I.info(15)}<span>内容保留 ${state.clipTtlHours} 小时，最多保留 ${state.clipMaxItems} 条</span></span>
+        <span class="clip-rule-actions">
+          <span class="clip-quota">${state.clips.length} / ${state.clipMaxItems} 条</span>
           <label class="clip-auto-toggle" title="开启后进入网页自动读取设备剪贴板并弹窗询问（全部设备同步）">
             <input type="checkbox" data-pref-auto-clip="1" ${state.autoReadClipboard ? 'checked' : ''} />
             <span class="toggle-track"></span>
             <span>自动读取</span>
           </label>
-          <span class="clip-quota">${state.clips.length} / ${state.clipMaxItems} 条</span>
-          <button class="btn btn-danger-outline btn-sm" data-action="open-clear-clip" ${state.clips.length === 0 ? 'disabled' : ''}>${I.trash(14)}<span>清空</span></button>
-        </div>
+          <button class="clip-clear-btn" data-action="open-clear-clip" ${state.clips.length === 0 ? 'disabled' : ''}>清空</button>
+        </span>
       </div>
 
-      ${listHtml}
+      <div class="clipboard-layout">
+        <div class="clip-composer">
+          <div class="composer-head">
+            <h2>发送一段文字</h2>
+            <span class="clip-char ${state.clipDraft.length > MAX_CLIP_CHARS ? 'over' : ''}" id="clipCharCount">${state.clipDraft.length} / ${MAX_CLIP_CHARS} 字</span>
+          </div>
+          <textarea id="clipTextarea" class="clip-textarea" maxlength="${MAX_CLIP_CHARS}" placeholder="输入或粘贴文字，发送到所有设备">${esc(state.clipDraft)}</textarea>
+          ${stagedImgHtml}
+          <div class="clip-composer-tools">
+            <button type="button" class="clip-img-pick-btn" data-action="pick-clip-img">${I.image(14)}<span>图片</span></button>
+            <span class="clip-composer-hint" title="Ctrl + Enter 发送 · 支持 Ctrl+V 粘贴截图">Ctrl+Enter 发送 · Ctrl+V 贴图</span>
+          </div>
+          <div class="clip-composer-foot">
+            <span class="clip-dev-tag${state.editingDevice ? ' is-editing' : ''}">
+              ${deviceIcon(state.deviceName, 14)}
+              ${devEditHtml}
+              ${state.editingDevice ? '' : '<span class="clip-dev-suffix">· 当前设备</span>'}
+            </span>
+            <button class="btn btn-primary clip-send-btn" data-action="send-clip" ${state.submitting ? 'disabled' : ''}>${I.send(15)}<span>${state.submitting ? '发送中…' : '发送'}</span></button>
+          </div>
+        </div>
+
+        <div class="clip-list-col">
+          ${listHtml}
+        </div>
+      </div>
     </section>`;
   }
 
@@ -1765,28 +1747,40 @@
           </div>`
         : '';
 
+      const mobMeta = (c) => `<span class="clip-src">${deviceIcon(c.device, 12)}<span>${esc(c.device)}</span></span>
+        <span class="clip-meta-sep">·</span>
+        <span class="clip-time">${esc(formatRelativeTime(c.createdAt))}</span>`;
+
       scrollHtml = `
         <div class="mob-clip-box">
-          <textarea id="clipTextarea" class="mob-clip-input" maxlength="${MAX_CLIP_CHARS}" placeholder="输入文字或选择图片，发送到所有设备">${esc(state.clipDraft)}</textarea>
+          <div class="mob-composer-head">
+            <h2>发送一段文字</h2>
+            <span class="clip-char ${state.clipDraft.length > MAX_CLIP_CHARS ? 'over' : ''}" id="clipCharCount">${state.clipDraft.length} / ${MAX_CLIP_CHARS} 字</span>
+          </div>
+          <textarea id="clipTextarea" class="mob-clip-input" maxlength="${MAX_CLIP_CHARS}" placeholder="输入或粘贴文字，发送到所有设备">${esc(state.clipDraft)}</textarea>
           ${mobStagedHtml}
           <div class="mob-clip-foot">
-            <div style="display:flex;align-items:center;gap:6px">${devHtml}</div>
-            <div style="display:flex;align-items:center;gap:6px">
+            <div class="mob-clip-dev">${devHtml}</div>
+            <div class="mob-clip-btns">
               <button type="button" class="mob-clip-img-btn" data-action="pick-clip-img">${I.image(16)}<span>图片</span></button>
               <button class="btn btn-primary mob-send-btn" data-action="send-clip" ${state.submitting ? 'disabled' : ''}>${I.send(15)}<span>发送</span></button>
             </div>
           </div>
+          <div class="mob-composer-hint">Ctrl + Enter 发送 · 支持粘贴截图或图片</div>
         </div>
 
         <div class="mob-rules">
-          <span>内容保留 ${state.clipTtlHours} 小时，最多保留 ${state.clipMaxItems} 条（${state.clips.length}/${state.clipMaxItems}）</span>
-          <button class="mob-clear-btn" data-action="open-clear-clip" ${state.clips.length === 0 ? 'disabled' : ''}>清空</button>
+          <span>保留 ${state.clipTtlHours} 小时 · 最多 ${state.clipMaxItems} 条</span>
+          <span class="mob-rules-right">
+            <span class="clip-quota">${state.clips.length}/${state.clipMaxItems}</span>
+            <button class="mob-clear-btn" data-action="open-clear-clip" ${state.clips.length === 0 ? 'disabled' : ''}>清空</button>
+          </span>
         </div>
 
         <label class="mob-auto-row">
           <div>
-            <strong>进入网页自动读取剪贴板</strong>
-            <small>一端修改，全部设备实时同步</small>
+            <strong>自动读取剪贴板</strong>
+            <small>进入网页自动读取，一端修改全部设备同步</small>
           </div>
           <span class="clip-auto-toggle">
             <input type="checkbox" data-pref-auto-clip="1" ${state.autoReadClipboard ? 'checked' : ''} />
@@ -1812,7 +1806,7 @@
                         </div>
                         ${c.text ? `<div class="clip-img-caption">${esc(c.text)}</div>` : ''}
                         <div class="mob-clip-row">
-                          <span class="mob-clip-meta">${esc(c.device)} · ${esc(formatBytes(c.size))} · ${esc(formatRelativeTime(c.createdAt))}</span>
+                          <span class="mob-clip-meta">${mobMeta(c)}<span class="clip-meta-sep">·</span><span class="clip-time">${esc(formatBytes(c.size))}</span></span>
                           <div class="mob-clip-acts">
                             <button class="mob-copy-btn ${copied ? 'copied' : ''}" data-copy-clip="${esc(c.id)}">
                               ${copied ? I.check(15) : I.copy(15)}
@@ -1827,7 +1821,7 @@
                     return `<div class="mob-clip-card">
                       <div class="mob-clip-text ${c.isUrl ? 'is-url' : ''}">${esc(c.text)}</div>
                       <div class="mob-clip-row">
-                        <span class="mob-clip-meta">${esc(c.device)} · ${esc(formatRelativeTime(c.createdAt))}</span>
+                        <span class="mob-clip-meta">${mobMeta(c)}</span>
                         <div class="mob-clip-acts">
                           <button class="mob-copy-btn ${copied ? 'copied' : ''}" data-copy-clip="${esc(c.id)}">
                             ${copied ? I.check(15) : I.copy(15)}
@@ -2337,14 +2331,10 @@
               <label class="field-label" for="cfgOcrUrl">Umi-OCR 接口地址（剪贴板图片文字识别）</label>
               <div class="cfg-row-inline">
                 <input id="cfgOcrUrl" class="field-input mono" type="text" value="${esc(cfg.ocrApiUrl || 'http://127.0.0.1:1224/api/ocr')}" placeholder="http://127.0.0.1:1224/api/ocr" />
-                <button type="button" class="btn btn-secondary" data-action="test-ocr-url" ${m.ocrTesting ? 'disabled' : ''}>${m.ocrTesting ? '检测中…' : '测试连接'}</button>
+                <button type="button" id="cfgOcrTestBtn" class="btn btn-secondary" data-action="test-ocr-url" ${m.ocrTesting ? 'disabled' : ''}>${m.ocrTesting ? '检测中…' : '测试连接'}</button>
               </div>
               <div class="field-hint">在存储主机启动 Umi-OCR 后，于「全局设置 → 服务」开启 HTTP 服务（默认端口 1224）。</div>
-              ${
-                m.ocrTestMsg
-                  ? `<div class="ocr-test-msg ${m.ocrTestOk ? 'ok' : 'err'}">${esc(m.ocrTestMsg)}</div>`
-                  : ''
-              }
+              <div id="ocrTestMsg" class="ocr-test-msg ${m.ocrTestMsg ? (m.ocrTestOk ? 'ok' : 'err') : ''}" style="${m.ocrTestMsg ? '' : 'display:none'}">${esc(m.ocrTestMsg || '')}</div>
             </div>
 
             <div>
@@ -2918,10 +2908,17 @@
       case 'cycle-theme':
         cycleThemePref();
         break;
-      case 'toggle-pw':
+      case 'toggle-pw': {
+        const pwEl = document.getElementById('pwInput');
+        if (pwEl) state.pwDraft = pwEl.value;
+        const sp1 = document.getElementById('setupPwInput');
+        if (sp1) state.setupPw1 = sp1.value;
+        const sp2 = document.getElementById('setupPw2Input');
+        if (sp2) state.setupPw2 = sp2.value;
         state.pwVisible = !state.pwVisible;
         render();
         break;
+      }
       case 'retry-status':
         await refreshStatus();
         render();
@@ -3039,10 +3036,20 @@
       case 'test-ocr-url':
         if (state.modal?.type === 'host-config') {
           const ocrUrlVal = (document.getElementById('cfgOcrUrl')?.value || '').trim();
+          const btnEl = document.getElementById('cfgOcrTestBtn');
+          const msgEl = document.getElementById('ocrTestMsg');
           state.modal.data.ocrApiUrl = ocrUrlVal;
           state.modal.ocrTesting = true;
           state.modal.ocrTestMsg = '';
-          render();
+          if (btnEl) {
+            btnEl.disabled = true;
+            btnEl.textContent = '检测中…';
+          }
+          if (msgEl) {
+            msgEl.textContent = '';
+            msgEl.className = 'ocr-test-msg';
+            msgEl.style.display = 'none';
+          }
           try {
             const res = await apiFetch('/api/admin/ocr-test', {
               method: 'POST',
@@ -3060,7 +3067,17 @@
             state.modal.ocrTestOk = false;
             state.modal.ocrTestMsg = err.message || '测试连接失败';
           }
-          render();
+          const curBtn = document.getElementById('cfgOcrTestBtn');
+          const curMsg = document.getElementById('ocrTestMsg');
+          if (curBtn) {
+            curBtn.disabled = false;
+            curBtn.textContent = '测试连接';
+          }
+          if (curMsg) {
+            curMsg.textContent = state.modal.ocrTestMsg;
+            curMsg.className = `ocr-test-msg ${state.modal.ocrTestOk ? 'ok' : 'err'}`;
+            curMsg.style.display = state.modal.ocrTestMsg ? '' : 'none';
+          }
         }
         break;
       case 'ocr-rerun':
@@ -3269,6 +3286,12 @@
       }
     } else if (e.target.id === 'setupRootInput') {
       state.setupRoot = e.target.value;
+    } else if (e.target.id === 'setupPwInput') {
+      state.setupPw1 = e.target.value;
+    } else if (e.target.id === 'setupPw2Input') {
+      state.setupPw2 = e.target.value;
+    } else if (e.target.id === 'pwInput') {
+      state.pwDraft = e.target.value;
     }
   });
 
@@ -3279,6 +3302,8 @@
       const pw1 = document.getElementById('setupPwInput')?.value || '';
       const pw2 = document.getElementById('setupPw2Input')?.value || '';
       state.setupRoot = storageRoot;
+      state.setupPw1 = pw1;
+      state.setupPw2 = pw2;
 
       if (!storageRoot) {
         state.setupError = '请填写存储根目录路径';
@@ -3305,6 +3330,8 @@
           json: { storageRoot, password: pw1, bindMode: state.setupBindMode },
         });
         state.submitting = false;
+        state.setupPw1 = '';
+        state.setupPw2 = '';
         await enterApp();
         showToast('初始化完成，欢迎使用 FileNet');
       } catch (err) {
@@ -3318,6 +3345,7 @@
     if (e.target.id === 'loginForm') {
       e.preventDefault();
       const password = document.getElementById('pwInput')?.value || '';
+      state.pwDraft = password;
       if (!password) {
         state.loginError = '请输入访问口令';
         render();
@@ -3332,6 +3360,7 @@
           json: { password, remember: state.loginRemember },
         });
         state.submitting = false;
+        state.pwDraft = '';
         await enterApp();
         showToast('已进入 FileNet');
       } catch (err) {

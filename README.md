@@ -4,7 +4,7 @@
 
 - **零第三方依赖**：纯原生 Node.js 运行，无需 `npm install`，断网内网环境开箱即用。
 - **私有安全**：搭配 **Tailscale** 在自己的电脑、手机、平板之间加密直连，不暴露到公网。
-- **双主题适配**：采用「静谧书房 · Calm Vault」视觉基准，支持浅色（晨光白）/ 深色（静夜墨）/ 跟随系统。
+- **双主题适配**：采用「鼠尾草绿 + 米白」视觉体系（参考 `filenet-concept` 原型），支持浅色（鼠尾草绿）/ 深色（松墨绿）/ 跟随系统。
 
 > 仓库仅包含源码、空白配置模板与 UI 原型，已通过 `.gitignore` 排除 `app/config.json`、`app/state/`、`app/data/`、`**/.filenet-temp/` 等个人运行数据。
 
@@ -16,7 +16,7 @@
   - 启动脚本：`app/start-filenet.bat`、`app/start-filenet.ps1`（均已开启服务端热启动 `node --watch`）
   - 空白配置模板：[`app/config.example.json`](app/config.example.json)
   - 模块与测试说明：[`app/README.md`](app/README.md)
-- [`agvUI/`](agvUI/) — 「静谧书房 · Calm Vault」浅色 / 深色双主题 UI 原型与截图（当前应用采用的视觉基准）
+- [`agvUI/`](agvUI/) — 「静谧书房 · Calm Vault」浅色 / 深色双主题 UI 原型与截图（历史视觉参考）
 - [`mockups/`](mockups/) — 第一版静态 HTML 原型与截图
 - [`prompts/`](prompts/) — 模型横向对比用的 UI 提示词与评分清单
 
